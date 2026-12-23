@@ -1,0 +1,9 @@
+// A mais nova fica no topo.
+export const VERSIONS = [
+  { version: '0.1.0', date: '2026-12-23', title: 'Primeira versão', changes: [
+    'Entrar com a conta Google.',
+    'Criar seus RPGs; quem cria é o dono.',
+    'Convidar amigos por link, trocar o link e remover participantes.',
+    'Lista de RPGs e de participantes atualizada em tempo real.',
+  ] },
+];

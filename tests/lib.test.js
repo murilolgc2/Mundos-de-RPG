@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRoute, inviteLink, escapeHtml } from '../js/lib.js';
+
+test('rotas', () => {
+  assert.deepEqual(parseRoute(''), { view: 'home' });
+  assert.deepEqual(parseRoute('#/novidades'), { view: 'news' });
+  assert.deepEqual(parseRoute('#/rpg/abc-1'), { view: 'rpg', id: 'abc-1' });
+  assert.deepEqual(parseRoute('#/convite/0f3a'), { view: 'invite', code: '0f3a' });
+  assert.deepEqual(parseRoute('#/qualquer/coisa'), { view: 'home' });
+});
+test('link de convite ignora query e hash atuais', () => {
+  assert.equal(inviteLink({ origin: 'https://x.io', pathname: '/site/' }, 'abc'), 'https://x.io/site/#/convite/abc');
+});
+test('html vira texto', () => {
+  assert.equal(escapeHtml(`<img src=x onerror="a('1')">&`), '&lt;img src=x onerror=&quot;a(&#39;1&#39;)&quot;&gt;&amp;');
+});
