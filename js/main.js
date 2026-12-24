@@ -36,9 +36,10 @@ async function render() {
   }
   if (route.view === 'news') store.set('seenVersion', VERSIONS[0].version);
   header();
+  document.body.classList.toggle('in-world', route.view === 'rpg');
   try {
     if (route.view === 'news') views.news();
-    else if (route.view === 'rpg') await views.rpg(user, route.id, isCurrent);
+    else if (route.view === 'rpg') await views.rpg(user, route.id, route.section, isCurrent);
     else if (route.view === 'invite') await views.invite(route.code, isCurrent);
     else await views.home(user, isCurrent);
   } catch {

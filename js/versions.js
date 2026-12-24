@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.2.0', date: '2026-12-24', title: 'Tema escuro e novo menu', changes: [
+    'O site agora usa tema escuro.',
+    'Cada mundo tem menu lateral, painel e troca rápida de RPG.',
+    'O botão de criar RPG ficou mais discreto.',
+  ] },
   { version: '0.1.1', date: '2026-12-24', title: 'Novo nome', changes: [
     'O site agora se chama Livro dos Mundos.',
   ] },

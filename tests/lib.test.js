@@ -5,7 +5,10 @@ import { parseRoute, inviteLink, escapeHtml } from '../js/lib.js';
 test('rotas', () => {
   assert.deepEqual(parseRoute(''), { view: 'home' });
   assert.deepEqual(parseRoute('#/novidades'), { view: 'news' });
-  assert.deepEqual(parseRoute('#/rpg/abc-1'), { view: 'rpg', id: 'abc-1' });
+  assert.deepEqual(parseRoute('#/rpg/abc-1'), { view: 'rpg', id: 'abc-1', section: 'painel' });
+  assert.equal(parseRoute('#/rpg/x/racas').section, 'racas');
+  assert.equal(parseRoute('#/rpg/x/participantes').section, 'participantes');
+  assert.equal(parseRoute('#/rpg/x/nada').section, 'painel');
   assert.deepEqual(parseRoute('#/convite/0f3a'), { view: 'invite', code: '0f3a' });
   assert.deepEqual(parseRoute('#/qualquer/coisa'), { view: 'home' });
 });
