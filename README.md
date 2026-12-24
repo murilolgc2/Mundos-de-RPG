@@ -1,4 +1,4 @@
-# Mundos de RPG
+# Livro dos Mundos
 
 Site para grupos criarem juntos os mundos dos seus RPGs.
 

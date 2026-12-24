@@ -6,7 +6,7 @@ import { VERSIONS } from './versions.js';
 export function login() {
   app().innerHTML = `<section class="login">
     <img src="icon.svg" alt="">
-    <h1>Mundos de RPG</h1>
+    <h1>Livro dos Mundos</h1>
     <p>Criem juntos os personagens, raças, mapas e histórias da sua mesa.</p>
     <button id="google">Entrar com Google</button>
   </section>`;

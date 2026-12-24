@@ -15,7 +15,7 @@ function header() {
   const latest = VERSIONS[0].version;
   const unseen = store.get('seenVersion') !== latest;
   const top = document.getElementById('top');
-  top.innerHTML = user ? `<a class="brand" href="#/">Mundos de RPG</a>
+  top.innerHTML = user ? `<a class="brand" href="#/">Livro dos Mundos</a>
     <a href="#/novidades">Novidades${unseen ? ` (nova ${latest})` : ''}</a><button id="out">Sair</button>` : '';
   if (user) top.querySelector('#out').onclick = () => db.auth.signOut();
 }
