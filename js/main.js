@@ -2,6 +2,7 @@ import { db } from './supabase.js';
 import { parseRoute } from './lib.js';
 import { toast, app } from './ui.js';
 import * as views from './views.js';
+import { stop } from './dashboard.js';
 import { VERSIONS } from './versions.js';
 
 const store = {
@@ -20,9 +21,19 @@ function header() {
   if (user) top.querySelector('#out').onclick = () => db.auth.signOut();
 }
 
-async function render() {
+let stale = false;
+const busy = () => !!document.querySelector('dialog[open]');
+// soft: atualização automática, que não pode fechar uma janela aberta.
+async function render(soft = false) {
+  if (soft && busy()) { stale = true; return; }
+  stale = false;
   const mine = ++turn;
-  const isCurrent = () => mine === turn;
+  const isCurrent = () => {
+    if (mine !== turn) return false;
+    if (soft && busy()) { stale = true; return false; }
+    return true;
+  };
+  stop();
   let route = parseRoute(location.hash);
   if (!user) {
     // Guarda o convite: o login do Google volta sem o final do endereço.
@@ -39,7 +50,7 @@ async function render() {
   document.body.classList.toggle('in-world', route.view === 'rpg');
   try {
     if (route.view === 'news') views.news();
-    else if (route.view === 'rpg') await views.rpg(user, route.id, route.section, isCurrent);
+    else if (route.view === 'rpg') await views.rpg(user, route, isCurrent, () => render());
     else if (route.view === 'invite') await views.invite(route.code, isCurrent);
     else await views.home(user, isCurrent);
   } catch {
@@ -52,15 +63,19 @@ function listen() {
   if (channel) db.removeChannel(channel);
   channel = null;
   if (!user) return;
-  const changed = () => { if (['home', 'rpg'].includes(parseRoute(location.hash).view)) render(); };
+  let wait;
+  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (['home', 'rpg'].includes(parseRoute(location.hash).view)) render(true); }, 300); };
   channel = db.channel('grupo')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rpgs' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rpg_members' }, changed)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, changed)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'abilities' }, changed)
     .subscribe();
 }
 
-window.addEventListener('hashchange', render);
-window.addEventListener('focus', () => { if (user && parseRoute(location.hash).view === 'rpg') render(); });
+window.addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); render(); });
+document.addEventListener('close', () => { if (stale) setTimeout(() => render(true), 0); }, true);
+window.addEventListener('focus', () => { if (user && parseRoute(location.hash).view === 'rpg') render(true); });
 db.auth.onAuthStateChange((_event, session) => {
   const next = session?.user ?? null;
   if (next?.id === user?.id && turn) return;

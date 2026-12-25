@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.3.0', date: '2026-12-25', title: 'Fichas e painel giratório', changes: [
+    'Criar fichas com imagem ou GIF e habilidades dos quatro tipos.',
+    'Painel com displays que se alternam; o dono escolhe o conteúdo, a ordem e o tema.',
+    'Nome do mundo centralizado.',
+  ] },
   { version: '0.2.0', date: '2026-12-24', title: 'Tema escuro e novo menu', changes: [
     'O site agora usa tema escuro.',
     'Cada mundo tem menu lateral, painel e troca rápida de RPG.',

@@ -2,6 +2,9 @@ import { db } from './supabase.js';
 import { app, esc, toast, must } from './ui.js';
 import { inviteLink, SECTIONS, findSection } from './lib.js';
 import { VERSIONS } from './versions.js';
+import { content } from './content.js';
+import { dashboard } from './dashboard.js';
+import { removeImages } from './images.js';
 
 export function login() {
   app().innerHTML = `<section class="login">
@@ -19,7 +22,7 @@ export function login() {
 const cover = (id) => `c${[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 4}`;
 
 export async function home(user, isCurrent) {
-  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id').order('created_at'));
+  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard').order('created_at'));
   if (!isCurrent()) return;
   // Atualização em tempo real não pode fechar a janela de criação nem apagar o que foi digitado.
   if (app().querySelector('dialog[open]')) return;
@@ -60,8 +63,9 @@ function sidebar(rpgs, found, section, userName) {
       <p class="muted">${esc(userName)}</p></nav></aside>`;
 }
 
-export async function rpg(user, id, section, isCurrent) {
-  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id').order('created_at'));
+export async function rpg(user, route, isCurrent, refresh) {
+  const { id, section, item } = route;
+  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard').order('created_at'));
   if (!isCurrent()) return;
   const found = rpgs.find((r) => r.id === id);
   if (!found) { toast('Você não tem acesso a esse RPG.'); location.hash = '#/'; return; }
@@ -71,6 +75,7 @@ export async function rpg(user, id, section, isCurrent) {
   if (!isCurrent()) return;
 
   let body;
+  let page;
   if (section === 'participantes') {
     body = `<h1>Participantes</h1>
     ${owner ? `<section class="panel"><h2>Convite</h2><p>Quem abrir este link e entrar vira jogador deste RPG.</p>
@@ -80,24 +85,23 @@ export async function rpg(user, id, section, isCurrent) {
       <span>${esc(m.profiles?.name)}</span><em class="muted">${m.user_id === found.owner_id ? 'Dono' : 'Jogador'}</em>
       ${owner && m.user_id !== user.id ? `<button class="danger" data-remove="${m.user_id}">Remover</button>` : ''}</li>`).join('')}</ul></section>
     <button id="end" class="danger">${owner ? 'Apagar RPG' : 'Sair do RPG'}</button>`;
-  } else if (section === 'painel') {
-    body = `<header class="banner ${cover(found.id)}"><h1>${esc(found.name)}</h1><p>${esc(found.description)}</p></header>
-    ${SECTIONS.map((g) => `<h2>${g.group}</h2><div class="cards">${g.items.map(([slug, label, icon]) => `<a class="card" href="#/rpg/${id}/${slug}">
-      <i aria-hidden="true">${icon}</i><span>${label}</span></a>`).join('')}</div>`).join('')}`;
-  } else {
-    const [, label] = findSection(section);
-    body = `<h1>${label}</h1><section class="panel empty"><p>Esta área ainda está em construção.</p>
+  } else if (['mapa', 'linha-do-tempo'].includes(section)) {
+    body = `<h1>${findSection(section)[1]}</h1><section class="panel empty"><p>Esta área ainda está em construção.</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
+  } else {
+    page = await (section === 'painel' ? dashboard : content)({ found, section, item, user });
+    if (!isCurrent()) return;
+    body = page.html;
   }
   const me = members.find((m) => m.user_id === user.id)?.profiles?.name ?? '';
   app().innerHTML = `<div class="world-layout">${sidebar(rpgs, found, section, me)}<div class="content">${body}</div></div>`;
+  page?.bind(app().querySelector('.content'), refresh);
 
   const menu = app().querySelector('.menu');
   menu.onclick = () => menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') !== 'true');
   const on = (sel, fn) => app().querySelectorAll(sel).forEach((el) => {
     el.onclick = () => fn(el).catch(() => toast('Não foi possível concluir. Tente de novo.'));
   });
-  const refresh = () => rpg(user, id, section, isCurrent);
   on('#copy', async () => {
     const input = app().querySelector('#link');
     try { await navigator.clipboard.writeText(input.value); toast('Link copiado'); }
@@ -114,6 +118,10 @@ export async function rpg(user, id, section, isCurrent) {
   });
   on('#end', async () => {
     if (!confirm(owner ? `Apagar "${found.name}" para todos? Não dá para desfazer.` : 'Sair deste RPG?')) return;
+    if (owner) {
+      const rows = await Promise.all(['entries', 'abilities'].map((t) => must(db.from(t).select('image_path').eq('rpg_id', id))));
+      await removeImages(rows.flat().map((r) => r.image_path));
+    }
     await must(owner ? db.from('rpgs').delete().eq('id', id)
       : db.from('rpg_members').delete().eq('rpg_id', id).eq('user_id', user.id));
     location.hash = '#/';

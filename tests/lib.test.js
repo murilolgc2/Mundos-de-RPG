@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, inviteLink, escapeHtml } from '../js/lib.js';
+import { parseRoute, inviteLink, escapeHtml, readDisplays } from '../js/lib.js';
 
 test('rotas', () => {
   assert.deepEqual(parseRoute(''), { view: 'home' });
@@ -17,4 +17,11 @@ test('link de convite ignora query e hash atuais', () => {
 });
 test('html vira texto', () => {
   assert.equal(escapeHtml(`<img src=x onerror="a('1')">&`), '&lt;img src=x onerror=&quot;a(&#39;1&#39;)&quot;&gt;&amp;');
+});
+test('rota de ficha', () => {
+  assert.equal(parseRoute('#/rpg/x/racas/abc').item, 'abc');
+});
+test('displays inválidos são descartados', () => {
+  assert.equal(readDisplays([]).length, 4);
+  assert.deepEqual(readDisplays([{ title: 'T', source: 'armas', theme: '"><x' }, { source: 'mapa' }, null]), [{ title: 'T', source: 'armas', theme: 'noite' }]);
 });
