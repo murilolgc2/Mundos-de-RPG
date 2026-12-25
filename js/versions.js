@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.4.0', date: '2026-12-25', title: 'Páginas de livro e ficha de jogador', changes: [
+    'Raças e outros itens abrem como página de livro de RPG.',
+    'Personagens têm ficha com equipamentos, mochila, nível e vida.',
+    'Listas em quadros maiores com a imagem.',
+  ] },
   { version: '0.3.0', date: '2026-12-25', title: 'Fichas e painel giratório', changes: [
     'Criar fichas com imagem ou GIF e habilidades dos quatro tipos.',
     'Painel com displays que se alternam; o dono escolhe o conteúdo, a ordem e o tema.',

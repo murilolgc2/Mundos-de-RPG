@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, inviteLink, escapeHtml, readDisplays } from '../js/lib.js';
+import { parseRoute, inviteLink, escapeHtml, readDisplays, rich } from '../js/lib.js';
 
 test('rotas', () => {
   assert.deepEqual(parseRoute(''), { view: 'home' });
@@ -24,4 +24,7 @@ test('rota de ficha', () => {
 test('displays inválidos são descartados', () => {
   assert.equal(readDisplays([]).length, 4);
   assert.deepEqual(readDisplays([{ title: 'T', source: 'armas', theme: '"><x' }, { source: 'mapa' }, null]), [{ title: 'T', source: 'armas', theme: 'noite' }]);
+});
+test('texto da página: títulos, destaques e nada de HTML', () => {
+  assert.equal(rich('Intro\n\n## Oni <b>\n**Idade:** 800'), '<p>Intro</p><h2>Oni &lt;b&gt;</h2><p><strong><em>Idade:</em></strong> 800</p>');
 });

@@ -1,6 +1,7 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection } from './lib.js';
+import { findSection, rich } from './lib.js';
+import { sheetHtml, bindSheet } from './sheet.js';
 import { upload, removeImages, urls } from './images.js';
 
 export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
@@ -44,16 +45,19 @@ export async function content(ctx) {
       const race = entries.find((e) => e.id === entry.race_id);
       const clan = entries.find((e) => e.id === entry.clan_id);
       const members = entries.filter((e) => e.race_id === entry.id || e.clan_id === entry.id);
-      html = `<p><a href="${base}">${label}</a></p>
-        <div class="sheet-head"><div class="portrait">${picture(url(entry.image_path), entry.name)}</div>
-        <div><h1>${esc(entry.name)}</h1>
-          ${race ? `<p>Raça: ${link(race)}</p>` : ''}${clan ? `<p>Clã: ${link(clan)}</p>` : ''}
-          ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
-          ${mine(entry) ? '<div class="row"><button data-edit>Editar</button><button class="danger" data-delete>Apagar</button></div>' : ''}</div></div>
-        <section class="panel"><p class="text">${esc(entry.description) || '<span class="muted">Sem descrição.</span>'}</p></section>
-        ${['racas', 'clas'].includes(section) ? `<section class="panel"><h2>Membros</h2>${members.length ? `<p>${members.map(link).join(', ')}</p>` : '<p class="muted">Ninguém ainda.</p>'}</section>` : ''}
-        <section class="panel"><div class="head"><h2>Habilidades</h2>${mine(entry) ? '<button data-new-ability>+ Adicionar</button>' : ''}</div>
-        ${abilityList(own, url, canEditAbility)}</section>`;
+      const player = section === 'personagens';
+      const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : picture('', entry.name);
+      const info = `${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>Clã:</em></strong> ${link(clan)}</p>` : ''}`;
+      const traits = `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${mine(entry) ? '<button data-new-ability>+ Adicionar</button>' : ''}</div>
+        ${abilityList(own, url, canEditAbility)}`;
+      const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${members.length ? `<p>${members.map(link).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
+      html = `<div class="head"><a href="${base}">‹ ${label}</a>
+          ${mine(entry) ? `<div class="row"><button data-edit>${player ? 'Editar nome, foto e história' : 'Editar'}</button><button class="danger" data-delete>Apagar</button></div>` : ''}</div>
+        ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
+        ${player ? `<h1 class="sheet-name">${esc(entry.name)}</h1>${sheetHtml(entry, art, mine(entry))}
+          <article class="paper">${info}<h2>História</h2>${rich(entry.description) || '<p>Sem história ainda.</p>'}${traits}</article>`
+        : `<article class="paper book"><figure>${art}</figure><h1>${esc(entry.name)}</h1>
+          <div class="lead">${rich(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${traits}${group}</article>`}`;
     }
   } else {
     const list = entries.filter((e) => e.kind === section);
@@ -77,6 +81,7 @@ export async function content(ctx) {
       defaults: { rpg_id: found.id, entry_id: entry?.id ?? null }, owner,
       selects: [['type', 'Tipo', TYPES.map((t) => [t, t])]], done: refresh,
     });
+    if (entry && section === 'personagens' && mine(entry)) bindSheet(root, entry);
     click('[data-new]', () => editEntry(null));
     click('[data-edit]', () => editEntry(entry));
     click('[data-new-ability]', () => editAbility(null));
@@ -100,7 +105,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
       `<option value="${v}" ${v === (row?.[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
-    <label>Descrição<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(row?.description)}</textarea></label>
+    <label>Descrição${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(row?.description)}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${owner ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
     <div class="row end">${deletable ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}

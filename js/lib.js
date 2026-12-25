@@ -33,3 +33,11 @@ export function readDisplays(saved) {
     .map((d) => ({ title: String(d.title ?? '').slice(0, 40), source: d.source, theme: THEMES.some((t) => t[0] === d.theme) ? d.theme : 'noite' }));
   return list.length ? list : DEFAULT_DISPLAYS;
 }
+
+// Texto com títulos ("## Título") e destaques ("**Nome:**"), como nas páginas de livro de RPG.
+export function rich(text) {
+  return String(text ?? '').split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+    const bold = (s) => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong><em>$1</em></strong>');
+    return line.startsWith('## ') ? `<h2>${bold(line.slice(3))}</h2>` : `<p>${bold(line)}</p>`;
+  }).join('');
+}
