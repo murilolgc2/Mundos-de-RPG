@@ -1,11 +1,12 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
-import { SHEET_CARDS, sheetCards, balance } from './lib.js';
+import { SHEET_CARDS, sheetCards, balance, itemType } from './lib.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const DNA = '<path d="M7 2c0 6 10 8 10 14 0 3-2 5-3 6M17 2c0 6-10 8-10 14 0 3 2 5 3 6M8.5 6h7M9 18h6"/>';
+// Hélice na diagonal para a raça; hélice em pé dentro de um círculo para o hibridismo.
 const ICONS = {
-  raca: svg(DNA), raca2: svg(`<g transform="translate(-3 0)">${DNA}</g><path d="M18.5 9.5v5M16 12h5"/>`),
+  raca: svg('<g transform="rotate(45 12 12)" stroke-width="1.8"><path d="M6.500 0C6.500 6 17.500 6 17.500 12S6.500 18 6.500 24M17.500 0C17.500 6 6.500 6 6.500 12s11 6 11 12M9 1.800h6M9.500 9.500h5M9 12h6M9.500 14.500h5M9 22.200h6"/></g>'),
+  raca2: svg('<circle cx="12" cy="12" r="11"/><path d="M8 4.500c0 7 8 8 8 15M16 4.500c0 7-8 8-8 15M9 7h6M10.500 9.500h3M10.500 14.500h3M9 17h6"/>'),
   prof: svg('<path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.6-3.2-5.6 3.2 1.3-6.2L3 9.500l6.3-.7z"/>'),
   classe: svg('<path d="M4 4h16v7c0 5-4 8-8 10-4-2-8-5-8-10z"/>'),
   afil: svg('<path d="M6 3h12v18l-6-5-6 5z"/>'),
@@ -16,6 +17,8 @@ const ICONS = {
   armadura: svg('<path d="M4 20v-8a8 8 0 0 1 16 0v3l-7 1v-4h7M4 20h7l2-4"/>'),
   artefato: svg('<circle cx="12" cy="15" r="6"/><path d="M9 9.500L7 6l2-3h6l2 3-2 3.500"/>'),
 };
+ICONS.armadura2 = ICONS.armadura;
+ICONS.artefato2 = ICONS.artefato;
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const COUNTERS = [['nivel', 'Nível'], ['xp', 'XP'], ['xp_prox', 'XP necessário'], ['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
@@ -80,19 +83,21 @@ export function chooseAbilities(root, entry, groups, done) {
 export function editSheet(root, entry, sources, done) {
   const data = entry.sheet ?? {};
   // Um vínculo que este usuário não enxerga (ficha oculta) continua selecionado, para não se perder ao salvar.
-  const options = (list, chosen) => [['', 'Nenhum'], ...list.map((e) => [e.id, e.name]), ...(chosen && !list.some((e) => e.id === chosen) ? [[chosen, 'Ficha oculta']] : [])]
+  const options = (list, chosen) => [['', 'Nenhum'], ...list.map((e) => [e.id, e.name]), ...(chosen && !list.some((e) => e.id === chosen) ? [[chosen, sources.find((e) => e.id === chosen)?.name ?? 'Ficha oculta']] : [])]
     .map(([v, t]) => `<option value="${esc(v)}" ${v === (chosen ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const input = (name, label, max = 80) => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(data[name])}"></label>`;
   const area = (name, label, max, rows) => `<label>${label}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(data[name])}</textarea></label>`;
   const linked = {
     raca: ['race_id', 'racas', entry.race_id, 'Raças'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs'],
-    arma: ['arma_id', 'armas', data.arma_id, 'Armas'], pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'],
+    pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'],
+    ...Object.fromEntries([['arma', 'arma'], ['armadura', 'armadura'], ['armadura2', 'armadura'], ['artefato', 'artefato'], ['artefato2', 'artefato']]
+      .map(([key, type]) => [key, [`${key}_id`, 'armas', data[`${key}_id`], 'Equipamentos', type]])),
   };
   const group = ([key, label, , second = 'desc', secondLabel]) => {
     if (linked[key]) {
-      const [field, kind, chosen, tab] = linked[key];
-      const list = sources.filter((e) => e.kind === kind);
-      return `<label>${label}<select name="${field}">${options(list, chosen)}</select>${list.length ? '' : `<small class="muted">Nada cadastrado em ${tab} ainda.</small>`}</label>`;
+      const [field, kind, chosen, tab, type] = linked[key];
+      const list = sources.filter((e) => e.kind === kind && (!type || itemType(e) === type));
+      return `<label>${label}<select name="${field}">${options(list, chosen)}</select>${list.length ? '' : `<small class="muted">${type ? `Nenhum item deste tipo em ${tab}.` : `Nada cadastrado em ${tab} ainda.`}</small>`}</label>`;
     }
     return `<fieldset><legend>${label}</legend>${input(`${key}_nome`, 'Nome')}${second === 'desc' ? area(`${key}_desc`, 'Descrição', 800, 2) : input(`${key}_${second}`, secondLabel)}</fieldset>`;
   };

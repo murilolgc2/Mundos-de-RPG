@@ -118,9 +118,10 @@ ol.setup input{width:11rem}ol.setup select{width:auto}ol.setup button{padding:.3
 .hero header{grid-area:head;text-align:center}.hero h1{margin:0;overflow-wrap:anywhere}.hero header p{font:italic 1.15rem Alegreya,Georgia,serif}
 .side-l,.side-r{display:flex;flex-direction:column;justify-content:center;gap:.9rem}.side-l{grid-area:l}.side-r{grid-area:r}
 .trait{display:grid;grid-template-columns:2.4rem minmax(0,1fr);gap:.6rem;align-items:center}
-.trait svg{width:2.4rem;height:2.4rem;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.trait svg{width:2.4rem;height:2.4rem;overflow:visible;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .trait>div{background:var(--night);border:1px solid var(--line);border-radius:6px;padding:.45rem .7rem}
-.paper .trait h2{font-size:1rem;margin:0 0 .2rem;border:0}.trait strong{display:block;overflow-wrap:anywhere}.paper .trait p{margin:0;font-size:.9rem}
+.paper .trait h2{font-size:1rem;margin:0 0 .2rem;border:0}.trait strong{display:block;overflow-wrap:anywhere}.paper .trait p{margin:0;font-size:.9rem;white-space:pre-line}
+.card small{display:block;text-align:center;opacity:.75}
 .figure{grid-area:fig;display:grid;place-items:center;align-self:center;border-inline:2px solid var(--line);min-height:320px}
 .figure img{max-width:100%;max-height:720px;display:block}.figure .initial{font-size:8rem;color:#c9ad6a}
 .paper .state{grid-area:state;text-align:center}

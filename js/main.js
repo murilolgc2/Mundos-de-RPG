@@ -73,6 +73,15 @@ function listen() {
     .subscribe();
 }
 
+// Clicar fora da janela cancela. O clique precisa começar e terminar fora, para não fechar ao selecionar texto.
+const outside = (e) => {
+  if (!e.target.matches?.('dialog[open]')) return false;
+  const box = e.target.getBoundingClientRect();
+  return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+};
+let pressedOutside = false;
+document.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+document.addEventListener('click', (e) => { if (pressedOutside && outside(e)) e.target.close(); });
 window.addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); render(); });
 document.addEventListener('close', () => { if (stale) setTimeout(() => render(true), 0); }, true);
 window.addEventListener('focus', () => { if (user && parseRoute(location.hash).view === 'rpg') render(true); });

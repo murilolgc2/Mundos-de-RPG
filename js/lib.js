@@ -1,6 +1,6 @@
 export const SECTIONS = [
   { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs', '⚜'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
-  { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Armas', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['habilidades', 'Habilidades', '★']] },
+  { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['habilidades', 'Habilidades', '★']] },
   { group: 'Tempo', items: [['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
 export const findSection = (slug) => SECTIONS.flatMap((g) => g.items).find((i) => i[0] === slug);
@@ -45,23 +45,30 @@ export function rich(text) {
 // Quadros em volta do personagem: chave, rótulo, lado preferido e nome do segundo campo.
 export const SHEET_CARDS = [
   ['raca', 'Raça', 'L'], ['prof', 'Profissão', 'L'], ['classe', 'Classe', 'L'], ['afil', 'Afiliação', 'L', 'cargo', 'Cargo'], ['arma', 'Arma', 'L'], ['pet', 'Pet', 'L'],
-  ['raca2', 'Raça (híbrido)', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['artefato', 'Artefato', 'R'],
+  ['raca2', 'Raça (híbrido)', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['armadura2', 'Armadura 2', 'R'], ['artefato', 'Artefato', 'R'], ['artefato2', 'Artefato 2', 'R'],
 ];
+// Primeira estrofe: do começo até a primeira linha em branco ou o próximo título.
 const excerpt = (text) => {
-  const line = String(text ?? '').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('## ')) ?? '';
-  const plain = line.replace(/\*\*/g, '');
-  return plain.length > 160 ? `${plain.slice(0, 160).trimEnd()}…` : plain;
+  const stanza = [];
+  for (const line of String(text ?? '').split('\n').map((l) => l.trim())) {
+    if (line && !line.startsWith('## ')) stanza.push(line.replace(/\*\*/g, ''));
+    else if (stanza.length) break;
+  }
+  return stanza.join('\n');
 };
+export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefato', 'Artefato']];
+export const itemType = (entry) => entry.item_type || 'arma';
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id };
+  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id,
+    armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
   return SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
     const link = byId[links[key]];
     // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
     const typed = !(key in links);
     const name = typed ? get(`${key}_nome`) : link?.name ?? '';
-    const text = typed ? get(`${key}_${second}`) : excerpt(link?.description);
+    const text = excerpt(typed ? get(`${key}_${second}`) : link?.description);
     return { key, label, side, name, text, ...(link ? { link } : {}) };
   }).filter((c) => c.name || c.text);
 }
@@ -74,17 +81,17 @@ export function balance(cards) {
   return [left, right];
 }
 
-const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Arma'], ['artes-marciais', 'Arte marcial'],
+const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
   ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC']];
-export const originLabel = (kind) => ORIGINS.find((o) => o[0] === kind)?.[1] ?? 'Sem origem';
+export const originLabel = (kind, entry) => (kind === 'armas' && entry ? ITEM_TYPES.find((t) => t[0] === itemType(entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';
 export function groupAbilities(abilities, entries) {
   const groups = new Map();
   for (const ability of abilities) {
     const entry = entries.find((e) => e.id === ability.entry_id);
     const key = entry?.id ?? '';
-    if (!groups.has(key)) groups.set(key, { kind: entry?.kind, label: originLabel(entry?.kind), entry, list: [] });
+    if (!groups.has(key)) groups.set(key, { kind: entry?.kind, label: originLabel(entry?.kind, entry), entry, list: [] });
     groups.get(key).list.push(ability);
   }
   const rank = (g) => { const i = ORIGINS.findIndex((o) => o[0] === g.kind); return i < 0 ? ORIGINS.length : i; };
-  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || (a.entry?.name ?? '').localeCompare(b.entry?.name ?? ''));
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label) || (a.entry?.name ?? '').localeCompare(b.entry?.name ?? ''));
 }

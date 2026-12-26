@@ -1,5 +1,12 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.7.0', date: '2026-12-26', title: 'Equipamentos', changes: [
+    'A aba Armas virou Equipamentos, com armas, armaduras e artefatos.',
+    'O personagem pode usar duas armaduras e dois artefatos.',
+    'Novos símbolos de raça e hibridismo.',
+    'A ficha mostra só a primeira estrofe das descrições.',
+    'Clicar fora de uma janela cancela.',
+  ] },
   { version: '0.6.0', date: '2026-12-25', title: 'Habilidades por origem', changes: [
     'Habilidades agrupadas pela origem (raça, clã, magia, arma e outras).',
     'No personagem, as habilidades de raça entram sozinhas e as demais são escolhidas numa lista.',
