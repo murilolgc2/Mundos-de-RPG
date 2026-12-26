@@ -41,3 +41,33 @@ export function rich(text) {
     return line.startsWith('## ') ? `<h2>${bold(line.slice(3))}</h2>` : `<p>${bold(line)}</p>`;
   }).join('');
 }
+
+// Quadros em volta do personagem: chave, rótulo, lado preferido e nome do segundo campo.
+export const SHEET_CARDS = [
+  ['raca', 'Raça', 'L'], ['prof', 'Profissão', 'L'], ['classe', 'Classe', 'L'], ['afil', 'Afiliação', 'L', 'cargo', 'Cargo'], ['arma', 'Arma', 'L'], ['pet', 'Pet', 'L'],
+  ['raca2', 'Raça (híbrido)', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['artefato', 'Artefato', 'R'],
+];
+const excerpt = (text) => {
+  const line = String(text ?? '').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('## ')) ?? '';
+  const plain = line.replace(/\*\*/g, '');
+  return plain.length > 160 ? `${plain.slice(0, 160).trimEnd()}…` : plain;
+};
+export function sheetCards(entry, byId) {
+  const data = entry.sheet ?? {};
+  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id };
+  const get = (key) => String(data[key] ?? '').trim();
+  return SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
+    const link = byId[links[key]];
+    const name = link ? link.name : get(`${key}_nome`);
+    const text = get(`${key}_${second}`) || (link ? excerpt(link.description) : '');
+    return { key, label, side, name, text, ...(link ? { link } : {}) };
+  }).filter((c) => c.name || c.text);
+}
+// Respeita o lado preferido e passa quadros para o outro até a diferença ser de no máximo um.
+export function balance(cards) {
+  const left = cards.filter((c) => c.side === 'L');
+  const right = cards.filter((c) => c.side === 'R');
+  while (left.length - right.length > 1) right.push(left.pop());
+  while (right.length - left.length > 1) left.push(right.pop());
+  return [left, right];
+}

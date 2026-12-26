@@ -1,7 +1,7 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { findSection, rich } from './lib.js';
-import { sheetHtml, bindSheet } from './sheet.js';
+import { sheetHtml, editSheet } from './sheet.js';
 import { upload, removeImages, urls } from './images.js';
 
 export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
@@ -52,10 +52,10 @@ export async function content(ctx) {
         ${abilityList(own, url, canEditAbility)}`;
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${members.length ? `<p>${members.map(link).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
       html = `<div class="head"><a href="${base}">‹ ${label}</a>
-          ${mine(entry) ? `<div class="row"><button data-edit>${player ? 'Editar nome, foto e história' : 'Editar'}</button><button class="danger" data-delete>Apagar</button></div>` : ''}</div>
+          ${mine(entry) ? `<div class="row">${player ? '<button data-sheet-edit>Editar ficha</button>' : ''}<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button><button class="danger" data-delete>Apagar</button></div>` : ''}</div>
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
-        ${player ? `<h1 class="sheet-name">${esc(entry.name)}</h1>${sheetHtml(entry, art, mine(entry))}
-          <article class="paper">${info}<h2>História</h2>${rich(entry.description) || '<p>Sem história ainda.</p>'}${traits}</article>`
+        ${player ? `${sheetHtml(entry, art, Object.fromEntries(entries.map((e) => [e.id, e])), (e) => `#/rpg/${found.id}/${e.kind}/${e.id}`)}
+          <article class="paper"><h2>História</h2>${rich(entry.description) || '<p>Sem história ainda.</p>'}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${esc(entry.name)}</h1>
           <div class="lead">${rich(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${traits}${group}</article>`}`;
     }
@@ -81,7 +81,8 @@ export async function content(ctx) {
       defaults: { rpg_id: found.id, entry_id: entry?.id ?? null }, owner,
       selects: [['type', 'Tipo', TYPES.map((t) => [t, t])]], done: refresh,
     });
-    if (entry && section === 'personagens' && mine(entry)) bindSheet(root, entry);
+    const ofKind = (kind) => entries.filter((e) => e.kind === kind);
+    click('[data-sheet-edit]', () => editSheet(root, entry, ofKind('racas'), ofKind('clas'), refresh));
     click('[data-new]', () => editEntry(null));
     click('[data-edit]', () => editEntry(entry));
     click('[data-new-ability]', () => editAbility(null));

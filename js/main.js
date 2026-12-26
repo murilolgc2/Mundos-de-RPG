@@ -22,7 +22,7 @@ function header() {
 }
 
 let stale = false;
-const busy = () => !!document.querySelector('dialog[open], [data-sheet][data-saving], [data-sheet]:focus-within');
+const busy = () => !!document.querySelector('dialog[open]');
 // soft: atualização automática, que não pode fechar uma janela aberta.
 async function render(soft = false) {
   if (soft && busy()) { stale = true; return; }
@@ -73,7 +73,6 @@ function listen() {
     .subscribe();
 }
 
-document.addEventListener('focusout', (e) => { if (stale && e.target.closest?.('[data-sheet]')) setTimeout(() => render(true), 800); });
 window.addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); render(); });
 document.addEventListener('close', () => { if (stale) setTimeout(() => render(true), 0); }, true);
 window.addEventListener('focus', () => { if (user && parseRoute(location.hash).view === 'rpg') render(true); });

@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.5.0', date: '2026-12-25', title: 'Nova ficha de personagem', changes: [
+    'Quadros de raça, profissão, classe, afiliação e outros em volta do personagem; só aparecem os preenchidos.',
+    'Título e estado (vivo, morto ou desconhecido).',
+    'Mochila e números em blocos separados, abaixo.',
+  ] },
   { version: '0.4.0', date: '2026-12-25', title: 'Páginas de livro e ficha de jogador', changes: [
     'Raças e outros itens abrem como página de livro de RPG.',
     'Personagens têm ficha com equipamentos, mochila, nível e vida.',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, inviteLink, escapeHtml, readDisplays, rich } from '../js/lib.js';
+import { parseRoute, inviteLink, escapeHtml, readDisplays, rich, sheetCards, balance } from '../js/lib.js';
 
 test('rotas', () => {
   assert.deepEqual(parseRoute(''), { view: 'home' });
@@ -27,4 +27,19 @@ test('displays inválidos são descartados', () => {
 });
 test('texto da página: títulos, destaques e nada de HTML', () => {
   assert.equal(rich('Intro\n\n## Oni <b>\n**Idade:** 800'), '<p>Intro</p><h2>Oni &lt;b&gt;</h2><p><strong><em>Idade:</em></strong> 800</p>');
+});
+test('ficha: só aparece o que foi preenchido; raça e clã vêm da ficha ligada', () => {
+  const byId = { r1: { id: 'r1', name: 'Oni', description: '## Título\nSão **fortes**.' } };
+  const cards = sheetCards({ race_id: 'r1', clan_id: 'sumiu', sheet: { arma_nome: ' Arco ', pet_desc: '  ', afil_cargo: 'Capitã' } }, byId);
+  assert.deepEqual(cards.map((c) => [c.key, c.name, c.text, c.link?.id]), [['raca', 'Oni', 'São fortes.', 'r1'], ['afil', '', 'Capitã', undefined], ['arma', 'Arco', '', undefined]]);
+  assert.deepEqual(sheetCards({}, {}), []);
+});
+test('ficha: os dois lados ficam com no máximo um de diferença', () => {
+  const make = (sides) => [...sides].map((side, i) => ({ side, i }));
+  for (const sides of ['', 'L', 'LL', 'LLLLLL', 'RRRRR', 'LLLLLLRRRRR', 'LLLLR']) {
+    const [l, r] = balance(make(sides));
+    assert.equal(l.length + r.length, sides.length);
+    assert.ok(Math.abs(l.length - r.length) <= 1, sides);
+  }
+  assert.deepEqual(balance(make('LRLR')).map((side) => side.map((c) => c.i)), [[0, 2], [1, 3]]);
 });
