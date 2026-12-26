@@ -140,7 +140,9 @@ ol.setup input{width:11rem}ol.setup select{width:auto}ol.setup button{padding:.3
 .card small{display:block;text-align:center;opacity:.75}
 .figure{grid-area:fig;display:grid;place-items:center;align-self:center;border-inline:2px solid var(--line);min-height:320px}
 .figure img{max-width:100%;max-height:720px;display:block}.figure .initial{font-size:8rem;color:#c9ad6a}
-.paper .state{grid-area:state;text-align:center}
+.paper .state{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1.25rem}.hero .state{grid-area:state}
+.state .rank{flex-basis:100%;text-align:center;font:700 1.15rem Alegreya,Georgia,serif;font-variant:small-caps;color:#5a1a10}.hero .state .rank{margin-bottom:.1rem}
+.kin em{font-size:.75rem;font-weight:700;color:#6b1f14}
 .stats{display:flex;flex-wrap:wrap;gap:.75rem}.stats div{flex:1;min-width:6.5rem;text-align:center;background:var(--night);border:1px solid var(--line);border-radius:6px;padding:.4rem}
 .stats dt{font-size:.85rem}.stats dd{margin:0;font-size:1.35rem;overflow-wrap:anywhere}
 .paper.bag h2{margin-top:0}.bag ul{list-style:none;margin:0;padding:0;columns:2 14rem;column-gap:1.5rem}.bag li{border-bottom:1px solid var(--line);padding:.25rem 0;break-inside:avoid;overflow-wrap:anywhere}

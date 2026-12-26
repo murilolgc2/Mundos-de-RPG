@@ -1,5 +1,5 @@
-import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
+import { vitalsHtml, vitalsFields, bindVitals, saveEntry } from './vitals.js';
 import { openDialog } from './dialog.js';
 import { SHEET_CARDS, sheetCards, balance, itemType } from './lib.js';
 
@@ -20,10 +20,9 @@ const ICONS = {
 };
 ICONS.armadura2 = ICONS.armadura;
 ICONS.artefato2 = ICONS.artefato;
-const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const COUNTERS = [['nivel', 'Nível'], ['xp', 'XP'], ['xp_prox', 'XP necessário'], ['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
-export function sheetHtml(entry, picture, byId, href) {
+export function sheetHtml(entry, picture, byId, href, title) {
   const data = entry.sheet ?? {};
   const card = (c) => `<section class="trait">${ICONS[c.key]}<div><h2>${c.label}</h2>
     ${c.name ? `<strong>${c.link ? `<a href="${href(c.link)}">${esc(c.name)}</a>` : esc(c.name)}</strong>` : ''}
@@ -36,18 +35,10 @@ export function sheetHtml(entry, picture, byId, href) {
       <div class="side-l">${left.map(card).join('')}</div>
       <div class="figure">${picture}</div>
       <div class="side-r">${right.map(card).join('')}</div>
-      ${STATES[data.estado] ? `<p class="state">Estado: <strong>${STATES[data.estado]}</strong></p>` : ''}
+      ${vitalsHtml(entry, byId, title)}
     </div>
     ${stats.length ? `<dl class="paper stats">${stats.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(data[key])}</dd></div>`).join('')}</dl>` : ''}
     ${bag.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
-}
-
-async function saveEntry(entry, changes) {
-  // updated_at impede sobrescrever o que outra pessoa salvou enquanto a janela estava aberta.
-  const { data, error } = await db.from('entries').update(changes).eq('id', entry.id).eq('updated_at', entry.updated_at).select('id');
-  if (!error && data.length) return true;
-  toast(error ? 'Não foi possível salvar a ficha.' : 'Outra pessoa alterou esta ficha. Feche e abra de novo.');
-  return false;
 }
 
 const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
@@ -67,6 +58,8 @@ export function chooseAbilities(root, entry, groups, done) {
 }
 
 export function editSheet(root, entry, sources, done) {
+  const byId = Object.fromEntries(sources.map((e) => [e.id, e]));
+  let check;
   const data = entry.sheet ?? {};
   // Um vínculo que este usuário não enxerga (ficha oculta) continua selecionado, para não se perder ao salvar.
   const options = (list, chosen) => [['', 'Nenhum'], ...list.map((e) => [e.id, e.name]), ...(chosen && !list.some((e) => e.id === chosen) ? [[chosen, sources.find((e) => e.id === chosen)?.name ?? 'Ficha oculta']] : [])]
@@ -91,7 +84,7 @@ export function editSheet(root, entry, sources, done) {
   const card = (key) => group(SHEET_CARDS.find((c) => c[0] === key));
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
-      <label>Estado<select name="estado">${[['', 'Não mostrar'], ...Object.entries(STATES)].map(([v, t]) => `<option value="${v}" ${v === (data.estado ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      ${vitalsFields(entry)}
       ${['raca', 'raca2', 'cla', 'pet'].map(card).join('')}`],
     ['Trajetória', ['prof', 'classe', 'origem', 'afil'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
@@ -101,13 +94,17 @@ export function editSheet(root, entry, sources, done) {
     <div class="tabs" role="tablist">${TABS.map(([name], i) => `<button type="button" role="tab" class="ghost" data-tab="${i}" aria-selected="${!i}">${name}</button>`).join('')}</div>
     ${TABS.map(([, fields], i) => `<div class="grid" role="tabpanel" data-panel="${i}" ${i ? 'hidden' : ''}>${fields}</div>`).join('')}
     ${ACTIONS}</form>`, async (el) => {
+    const problem = check();
+    if (problem) { toast(problem); return false; }
     const { race_id, clan_id, ...fields } = Object.fromEntries(new FormData(el));
     const sheet = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     if (data.habilidades?.length) sheet.habilidades = data.habilidades;
+    if (!clan_id) delete sheet.lideranca;
     if (!await saveEntry(entry, { sheet, race_id: race_id || null, clan_id: clan_id || null })) return false;
     done();
     return true;
   });
+  check = bindVitals(dialog.querySelector('form'), entry, byId);
   dialog.querySelectorAll('[data-tab]').forEach((tab) => { tab.onclick = () => {
     dialog.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', t === tab));
     dialog.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });

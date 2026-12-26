@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.9.0', date: '2026-12-26', title: 'Idade, sexo e liderança', changes: [
+    'Cada raça define idade máxima, imortalidade e sexos.',
+    'Personagens e NPCs mostram idade e sexo ao lado do estado.',
+    'A árvore usa o sexo cadastrado (pai, mãe, avó, tia) e vai até tataravô e tataravó.',
+    'Chefe, ex-chefe, fundador e linha de sucessão nos clãs e famílias.',
+  ] },
   { version: '0.8.0', date: '2026-12-26', title: 'Árvore genealógica', changes: [
     'Ligue pais, mães, filhos e primos entre personagens e NPCs, inclusive por adoção.',
     'Irmãos, avós, tios, sobrinhos e primos de 1º a 6º grau aparecem sozinhos.',

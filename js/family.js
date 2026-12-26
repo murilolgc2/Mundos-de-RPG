@@ -7,7 +7,8 @@ const COUSIN = ['primo', 'prima'];
 export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [{ parent: r.relative_id, child: r.person_id, adopted: r.adopted }]
   : DOWN.includes(r.role) ? [{ parent: r.person_id, child: r.relative_id, adopted: r.adopted }] : []);
 
-function gender(rows, id) {
+function gender(rows, id, sexes) {
+  if (sexes[id]) return { m: 0, f: 1 }[sexes[id]] ?? 2;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
   if (roles.some((role) => ['pai', 'filho', 'primo'].includes(role))) return 0;
   return roles.some((role) => ['mae', 'filha', 'prima'].includes(role)) ? 1 : 2;
@@ -23,16 +24,16 @@ export function reach(edges, id, from = 'child', to = 'parent') {
   return found;
 }
 
-const DIRECT_UP = [['Pai', 'Mãe', 'Pai/mãe'], ['Avô', 'Avó', 'Avô/avó'], ['Bisavô', 'Bisavó', 'Bisavô/avó'], ['Trisavô', 'Trisavó', 'Trisavô/avó']];
-const DIRECT_DOWN = [['Filho', 'Filha', 'Filho(a)'], ['Neto', 'Neta', 'Neto(a)'], ['Bisneto', 'Bisneta', 'Bisneto(a)'], ['Trineto', 'Trineta', 'Trineto(a)']];
+const DIRECT_UP = [['Pai', 'Mãe', 'Pai/mãe'], ['Avô', 'Avó', 'Avô/avó'], ['Bisavô', 'Bisavó', 'Bisavô/avó'], ['Tataravô', 'Tataravó', 'Tataravô/avó']];
+const DIRECT_DOWN = [['Filho', 'Filha', 'Filho(a)'], ['Neto', 'Neta', 'Neto(a)'], ['Bisneto', 'Bisneta', 'Bisneto(a)'], ['Tataraneto', 'Tataraneta', 'Tataraneto(a)']];
 const UNCLES = [['Tio', 'Tia', 'Tio(a)'], ['Tio-avô', 'Tia-avó', 'Tio(a)-avô(ó)'], ['Tio-bisavô', 'Tia-bisavó', 'Tio(a)-bisavô(ó)']];
 const NEPHEWS = [['Sobrinho', 'Sobrinha', 'Sobrinho(a)'], ['Sobrinho-neto', 'Sobrinha-neta', 'Sobrinho(a)-neto(a)'], ['Sobrinho-bisneto', 'Sobrinha-bisneta', 'Sobrinho(a)-bisneto(a)']];
 
 // O que "other" é de "id". Devolve null quando não há parentesco conhecido.
-export function kinship(rows, id, other) {
+export function kinship(rows, id, other, sexes = {}) {
   if (id === other) return null;
   const edges = parentEdges(rows);
-  const g = gender(rows, other);
+  const g = gender(rows, other, sexes);
   const mineUp = reach(edges, id);
   let best;
   for (const [ancestor, b] of reach(edges, other)) {
