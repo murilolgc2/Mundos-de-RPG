@@ -1,14 +1,15 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, ITEM_TYPES, itemType } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED } from './lib.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
+import { genealogy } from './tree.js';
 import { upload, removeImages, urls } from './images.js';
 
 export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
 const PEOPLE = ['personagens', 'npcs'];
 let typeFilter = '';
 let originFilter = null;
-let itemFilter = '';
+const kindFilter = {};
 
 const picture = (url, name) => url ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
 
@@ -23,9 +24,10 @@ export async function content(ctx) {
   const { found, section, item, user } = ctx;
   const owner = found.owner_id === user.id;
   const mine = (row) => owner || row.created_by === user.id;
-  const [entries, abilities] = await Promise.all([
+  const [entries, abilities, relations] = await Promise.all([
     must(db.from('entries').select('*').eq('rpg_id', found.id).order('name')),
     must(db.from('abilities').select('*').eq('rpg_id', found.id).order('name')),
+    must(db.from('relations').select('*').eq('rpg_id', found.id)),
   ]);
   const url = await urls([...entries, ...abilities].map((r) => r.image_path));
   const base = `#/rpg/${found.id}/${section}`;
@@ -41,6 +43,9 @@ export async function content(ctx) {
   const picked = new Set(entry?.sheet?.habilidades ?? []);
   const automatic = (a) => a.entry_id === entry.id || races.includes(a.entry_id);
 
+  const typed = TYPED[section];
+  const filter = kindFilter[section] ?? '';
+  let tree;
   let html;
   if (section === 'habilidades') {
     const kinds = [...new Set(abilities.map((a) => entries.find((e) => e.id === a.entry_id)?.kind ?? ''))];
@@ -59,26 +64,29 @@ export async function content(ctx) {
       const members = entries.filter((e) => e.race_id === entry.id || e.clan_id === entry.id);
       const player = section === 'personagens';
       const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : picture('', entry.name);
-      const info = `${section === 'armas' ? `<p><strong><em>Tipo:</em></strong> ${originLabel('armas', entry)}</p>` : ''}${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>Clã:</em></strong> ${link(clan)}</p>` : ''}`;
+      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>${originLabel('clas', clan)}:</em></strong> ${link(clan)}</p>` : ''}`;
       const buttons = mine(entry) ? `<div class="row">${player ? '<button data-choose>Escolher habilidades</button>' : ''}<button data-new-ability>+ Adicionar</button></div>` : '';
       const traits = `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
         ${player ? grouped(abilities.filter((a) => automatic(a) || picked.has(a.id)), 'Nenhuma habilidade ainda.') : abilityList(own, url, canEditAbility)}`;
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${members.length ? `<p>${members.map(link).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
+      if (PEOPLE.includes(section) || section === 'clas') {
+        tree = genealogy({ page: entry.id, entries, rows: relations, url, href: (e) => `#/rpg/${found.id}/${e.kind}/${e.id}`,
+          members: section === 'clas' ? members.map((m) => m.id) : [entry.id], editable: section !== 'clas' && mine(entry) });
+      }
       html = `<div class="head"><a href="${base}">‹ ${label}</a>
           ${mine(entry) ? `<div class="row">${player ? '<button data-sheet-edit>Editar ficha</button>' : ''}<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button><button class="danger" data-delete>Apagar</button></div>` : ''}</div>
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${player ? `${sheetHtml(entry, art, Object.fromEntries(entries.map((e) => [e.id, e])), (e) => `#/rpg/${found.id}/${e.kind}/${e.id}`)}
           <article class="paper"><h2>História</h2>${rich(entry.description) || '<p>Sem história ainda.</p>'}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${esc(entry.name)}</h1>
-          <div class="lead">${rich(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${traits}${group}</article>`}`;
+          <div class="lead">${rich(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${traits}${group}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
-    const gear = section === 'armas';
-    const list = entries.filter((e) => e.kind === section && (!gear || !itemFilter || itemType(e) === itemFilter));
-    const chips = gear ? `<div class="row filters">${[['', 'Todos'], ...ITEM_TYPES].map(([v, t]) => `<button class="ghost" data-item="${v}" aria-pressed="${v === itemFilter}">${t}</button>`).join('')}</div>` : '';
+    const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
+    const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
     html = `<div class="head"><h1>${label}</h1><button data-new>+ Criar</button></div>${chips}
       ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}">
-        <div class="art">${picture(url(e.image_path), e.name)}</div><span>${esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${gear ? `<small>${originLabel('armas', e)}</small>` : ''}</a>`).join('')}</div>`
+        <div class="art">${picture(url(e.image_path), e.name)}</div><span>${esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda. Use “Criar” para fazer a primeira ficha.</p></section>`}`;
   }
 
@@ -86,10 +94,10 @@ export async function content(ctx) {
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, title: row ? 'Editar ficha' : `Criar em ${label}`,
-      defaults: { rpg_id: found.id, kind: section, ...(section === 'armas' ? { item_type: itemFilter || 'arma' } : {}) }, owner,
-      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ['clan_id', 'Clã', 'clas']]
+      defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner,
+      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ['clan_id', 'Clã ou família', 'clas']]
         .map(([key, text, kind]) => [key, text, [['', 'Nenhum'], ...entries.filter((e) => e.kind === kind).map((e) => [e.id, e.name])]])
-        : section === 'armas' ? [['item_type', 'Tipo', ITEM_TYPES]] : [],
+        : typed ? [[typed[0], 'Tipo', typed[1]]] : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
     // Na aba Habilidades dá para escolher a origem entre as fichas que o usuário pode editar.
@@ -107,7 +115,8 @@ export async function content(ctx) {
     click('[data-edit]', () => editEntry(entry));
     click('[data-new-ability]', () => editAbility(null));
     click('[data-ability]', (el) => editAbility(abilities.find((a) => a.id === el.dataset.ability)));
-    click('[data-item]', (el) => { itemFilter = el.dataset.item; refresh(); });
+    click('[data-kind]', (el) => { kindFilter[section] = el.dataset.kind; refresh(); });
+    tree?.bind(root, refresh);
     click('[data-filter]', (el) => { typeFilter = el.dataset.filter; refresh(); });
     click('[data-delete]', async () => {
       if (!confirm(`Apagar "${entry.name}" e as habilidades dela?`)) return;
@@ -123,6 +132,7 @@ export async function content(ctx) {
 // Janela única para criar e editar fichas e habilidades.
 function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, done }) {
   const dialog = document.createElement('dialog');
+  dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>

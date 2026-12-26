@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.8.0', date: '2026-12-26', title: 'Árvore genealógica', changes: [
+    'Ligue pais, mães, filhos e primos entre personagens e NPCs, inclusive por adoção.',
+    'Irmãos, avós, tios, sobrinhos e primos de 1º a 6º grau aparecem sozinhos.',
+    'Cada item pode ser Clã ou Família, com a árvore vista a partir de qualquer membro.',
+    'Edição da ficha dividida em abas, numa janela maior.',
+  ] },
   { version: '0.7.0', date: '2026-12-26', title: 'Equipamentos', changes: [
     'A aba Armas virou Equipamentos, com armas, armaduras e artefatos.',
     'O personagem pode usar duas armaduras e dois artefatos.',

@@ -70,6 +70,7 @@ function listen() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rpg_members' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'abilities' }, changed)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'relations' }, changed)
     .subscribe();
 }
 

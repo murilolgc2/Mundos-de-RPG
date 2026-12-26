@@ -1,5 +1,5 @@
 export const SECTIONS = [
-  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs', '⚜'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
+  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
   { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['habilidades', 'Habilidades', '★']] },
   { group: 'Tempo', items: [['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
@@ -58,6 +58,10 @@ const excerpt = (text) => {
 };
 export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefato', 'Artefato']];
 export const itemType = (entry) => entry.item_type || 'arma';
+export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
+export const clanType = (entry) => entry.clan_type || 'cla';
+// Seções em que cada ficha tem um tipo: coluna, opções e valor atual.
+export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
   const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id,
@@ -69,7 +73,7 @@ export function sheetCards(entry, byId) {
     const typed = !(key in links);
     const name = typed ? get(`${key}_nome`) : link?.name ?? '';
     const text = excerpt(typed ? get(`${key}_${second}`) : link?.description);
-    return { key, label, side, name, text, ...(link ? { link } : {}) };
+    return { key, label: key === 'cla' && link && clanType(link) === 'familia' ? 'Família' : label, side, name, text, ...(link ? { link } : {}) };
   }).filter((c) => c.name || c.text);
 }
 // Respeita o lado preferido e passa quadros para o outro até a diferença ser de no máximo um.
@@ -83,7 +87,10 @@ export function balance(cards) {
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
   ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC']];
-export const originLabel = (kind, entry) => (kind === 'armas' && entry ? ITEM_TYPES.find((t) => t[0] === itemType(entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';
+export const originLabel = (kind, entry) => {
+  const typed = entry && TYPED[kind];
+  return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';
+};
 export function groupAbilities(abilities, entries) {
   const groups = new Map();
   for (const ability of abilities) {

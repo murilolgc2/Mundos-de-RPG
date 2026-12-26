@@ -1,5 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
+import { openDialog } from './dialog.js';
 import { SHEET_CARDS, sheetCards, balance, itemType } from './lib.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -49,22 +50,7 @@ async function saveEntry(entry, changes) {
   return false;
 }
 
-function openDialog(root, html, onSubmit) {
-  const dialog = document.createElement('dialog');
-  dialog.innerHTML = html;
-  root.append(dialog);
-  dialog.showModal();
-  dialog.addEventListener('close', () => dialog.remove());
-  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
-  const el = dialog.querySelector('form');
-  el.onsubmit = async (e) => {
-    e.preventDefault();
-    const save = el.querySelector('[data-save]');
-    save.disabled = true;
-    if (await onSubmit(el)) dialog.close(); else save.disabled = false;
-  };
-}
-const ACTIONS = '<div class="row end"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
+const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
 
 export function chooseAbilities(root, entry, groups, done) {
   const chosen = new Set(entry.sheet?.habilidades ?? []);
@@ -88,12 +74,13 @@ export function editSheet(root, entry, sources, done) {
   const input = (name, label, max = 80) => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(data[name])}"></label>`;
   const area = (name, label, max, rows) => `<label>${label}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(data[name])}</textarea></label>`;
   const linked = {
-    raca: ['race_id', 'racas', entry.race_id, 'Raças'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs'],
+    raca: ['race_id', 'racas', entry.race_id, 'Raças'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs e Famílias'],
     pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'],
     ...Object.fromEntries([['arma', 'arma'], ['armadura', 'armadura'], ['armadura2', 'armadura'], ['artefato', 'artefato'], ['artefato2', 'artefato']]
       .map(([key, type]) => [key, [`${key}_id`, 'armas', data[`${key}_id`], 'Equipamentos', type]])),
   };
-  const group = ([key, label, , second = 'desc', secondLabel]) => {
+  const group = ([key, name, , second = 'desc', secondLabel]) => {
+    const label = key === 'cla' ? 'Clã ou família' : name;
     if (linked[key]) {
       const [field, kind, chosen, tab, type] = linked[key];
       const list = sources.filter((e) => e.kind === kind && (!type || itemType(e) === type));
@@ -101,12 +88,18 @@ export function editSheet(root, entry, sources, done) {
     }
     return `<fieldset><legend>${label}</legend>${input(`${key}_nome`, 'Nome')}${second === 'desc' ? area(`${key}_desc`, 'Descrição', 800, 2) : input(`${key}_${second}`, secondLabel)}</fieldset>`;
   };
-  openDialog(root, `<form data-sheet-form><h2>Editar ficha</h2><p class="muted">Só aparece na ficha o que você preencher.</p>
-    ${input('titulo', 'Título')}
-    <label>Estado<select name="estado">${[['', 'Não mostrar'], ...Object.entries(STATES)].map(([v, t]) => `<option value="${v}" ${v === (data.estado ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    ${SHEET_CARDS.map(group).join('')}
-    <fieldset><legend>Números</legend>${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}</fieldset>
-    ${area('mochila', 'Mochila (um item por linha)', 4000, 6)}
+  const card = (key) => group(SHEET_CARDS.find((c) => c[0] === key));
+  const TABS = [
+    ['Identidade', `${input('titulo', 'Título')}
+      <label>Estado<select name="estado">${[['', 'Não mostrar'], ...Object.entries(STATES)].map(([v, t]) => `<option value="${v}" ${v === (data.estado ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      ${['raca', 'raca2', 'cla', 'pet'].map(card).join('')}`],
+    ['Trajetória', ['prof', 'classe', 'origem', 'afil'].map(card).join('')],
+    ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
+    ['Números e mochila', `${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],
+  ];
+  const dialog = openDialog(root, `<form data-sheet-form><h2>Editar ficha</h2><p class="muted">Só aparece na ficha o que você preencher.</p>
+    <div class="tabs" role="tablist">${TABS.map(([name], i) => `<button type="button" role="tab" class="ghost" data-tab="${i}" aria-selected="${!i}">${name}</button>`).join('')}</div>
+    ${TABS.map(([, fields], i) => `<div class="grid" role="tabpanel" data-panel="${i}" ${i ? 'hidden' : ''}>${fields}</div>`).join('')}
     ${ACTIONS}</form>`, async (el) => {
     const { race_id, clan_id, ...fields } = Object.fromEntries(new FormData(el));
     const sheet = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
@@ -115,4 +108,8 @@ export function editSheet(root, entry, sources, done) {
     done();
     return true;
   });
+  dialog.querySelectorAll('[data-tab]').forEach((tab) => { tab.onclick = () => {
+    dialog.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', t === tab));
+    dialog.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+  }; });
 }

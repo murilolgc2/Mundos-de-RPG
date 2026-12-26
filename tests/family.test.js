@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { kinship, generations } from '../js/family.js';
+
+const r = (person_id, role, relative_id, extra = {}) => ({ person_id, role, relative_id, adopted: false, degree: null, ...extra });
+// linha(x, n): x descende de "raiz" por n gerações
+const line = (name, n) => Array.from({ length: n }, (_, i) => r(`${name}${i + 1}`, 'pai', i ? `${name}${i}` : 'raiz'));
+
+test('parentes próximos, com gênero e adoção', () => {
+  const rows = [r('eu', 'pai', 'joao'), r('eu', 'mae', 'ana'), r('joao', 'filha', 'mana'), r('joao', 'pai', 'vo'), r('vo', 'filho', 'tio'), r('eu', 'filha', 'bia', { adopted: true })];
+  assert.equal(kinship(rows, 'eu', 'joao'), 'Pai');
+  assert.equal(kinship(rows, 'eu', 'ana'), 'Mãe');
+  assert.equal(kinship(rows, 'eu', 'mana'), 'Irmã');
+  assert.equal(kinship(rows, 'eu', 'vo'), 'Avô');
+  assert.equal(kinship(rows, 'eu', 'tio'), 'Tio');
+  assert.equal(kinship(rows, 'eu', 'bia'), 'Filha adotiva');
+  assert.equal(kinship(rows, 'vo', 'eu'), 'Neto(a)');
+  assert.equal(kinship(rows, 'joao', 'bia'), 'Neta (por adoção)');
+  assert.equal(kinship(rows, 'ana', 'joao'), null);
+});
+test('primos de 1º a 6º grau e geração diferente', () => {
+  for (let degree = 1; degree <= 6; degree++) {
+    const rows = [...line('a', degree + 1), ...line('b', degree + 1)];
+    assert.equal(kinship(rows, `a${degree + 1}`, `b${degree + 1}`), `Primo(a) de ${degree}º grau`);
+  }
+  const rows = [...line('a', 8), ...line('b', 8), ...line('c', 2)];
+  assert.equal(kinship(rows, 'a8', 'b8'), 'Parente distante');
+  assert.equal(kinship(rows, 'a3', 'c2'), 'Primo(a) de 1º grau (geração acima)');
+  assert.equal(kinship(rows, 'c2', 'a3'), 'Primo de 1º grau (geração abaixo)');
+});
+test('primo informado à mão vale quando não há antepassados cadastrados', () => {
+  const rows = [r('eu', 'prima', 'lia', { degree: 4 })];
+  assert.equal(kinship(rows, 'eu', 'lia'), 'Prima de 4º grau');
+  assert.equal(kinship(rows, 'lia', 'eu'), 'Primo(a) de 4º grau');
+});
+test('árvore em gerações, só com quem tem ligação, sem travar em ciclo', () => {
+  const rows = [r('eu', 'pai', 'joao'), r('eu', 'mae', 'ana'), r('joao', 'pai', 'vo'), r('x', 'pai', 'y')];
+  assert.deepEqual(generations(rows, ['eu']), [['vo'], ['joao', 'ana'], ['eu']]);
+  assert.deepEqual(generations(rows, ['sozinho']), [['sozinho']]);
+  assert.equal(generations([r('a', 'pai', 'b'), r('b', 'pai', 'a')], ['a']).flat().length, 2);
+});
