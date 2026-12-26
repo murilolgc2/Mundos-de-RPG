@@ -42,10 +42,14 @@ test('patriarcado, matriarcado e realeza', () => {
     { id: 'f', sheet: { sexo: 'f', idade: '40' } }, { id: 'm', sheet: { sexo: 'm', idade: '20' } }, { id: 's', sheet: { idade: '60' } }];
   const rows = ['h', 'f', 'm', 's'].map((id) => ({ person_id: id, relative_id: 'c', role: 'pai', adopted: false }));
   const heirs = (succession) => { const t = leadership(people, rows, { x: { id: 'x', succession } }); delete t.c; return t; };
-  assert.deepEqual(heirs('patriarcado'), { m: 'Sucessor' });
-  assert.deepEqual(heirs('matriarcado'), { f: 'Sucessora' });
+  assert.deepEqual(heirs('patriarcado'), { h: 'Sucessor', m: '2º na sucessão' });
+  assert.deepEqual(heirs('matriarcado'), { h: 'Sucessor', f: '2º na sucessão' });
   assert.deepEqual(heirs('realeza'), { s: 'Sucessor(a)', h: '2º na sucessão', f: '3º na sucessão', m: '4º na sucessão' });
-  assert.match(leaderProblem({ lideranca: 'chefe', sexo: 'h' }, { succession: 'patriarcado' }), /masculino/);
+  for (const succession of ['patriarcado', 'matriarcado']) {
+    assert.equal(leaderProblem({ lideranca: 'chefe', sexo: 'h' }, { succession }), '');
+    assert.notEqual(leaderProblem({ lideranca: 'chefe', sexo: 'a' }, { succession }), '');
+  }
+  assert.equal(leaderProblem({ lideranca: 'chefe', sexo: 'a' }, { succession: 'realeza' }), '');
   assert.match(leaderProblem({ lideranca: 'fundador' }, { succession: 'matriarcado' }), /feminino/);
   assert.equal(leaderProblem({ lideranca: 'chefe', sexo: 'm', estado: 'morto' }, { succession: 'matriarcado' }), '');
   assert.equal(leaderProblem({ lideranca: 'chefe', sexo: 'f' }, { succession: 'realeza' }), '');

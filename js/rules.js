@@ -19,12 +19,14 @@ const gendered = (p, m, f, n) => p.sheet?.sexo ? (p.sheet.sexo === 'f' ? f : m) 
 
 export const SYSTEMS = [['realeza', 'Realeza'], ['patriarcado', 'Patriarcado'], ['matriarcado', 'Matriarcado']];
 const REQUIRED = { patriarcado: 'm', matriarcado: 'f' };
+// Hermafrodita entra nas duas sucessões; assexual, em nenhuma delas.
+const eligible = (sex, required) => !required || sex === required || sex === 'h';
 export const systemLabel = (clan) => SYSTEMS.find((s) => s[0] === (clan?.succession || 'realeza'))[1];
 // Por que esta pessoa não pode liderar este clã ('' quando pode). Mortos ficam como estão.
 export function leaderProblem(sheet, clan) {
   const sex = REQUIRED[clan?.succession];
-  if (!sex || !['chefe', 'fundador'].includes(sheet?.lideranca) || sheet.estado === 'morto' || sheet.sexo === sex) return '';
-  return `Neste clã ou família (${systemLabel(clan)}) o líder precisa ser do sexo ${sex === 'm' ? 'masculino' : 'feminino'}.`;
+  if (!sex || !['chefe', 'fundador'].includes(sheet?.lideranca) || sheet.estado === 'morto' || eligible(sheet.sexo, sex)) return '';
+  return `Neste clã ou família (${systemLabel(clan)}) o líder precisa ser do sexo ${sex === 'm' ? 'masculino' : 'feminino'} ou hermafrodita.`;
 }
 
 // Título de cada um dentro do seu clã ou família: { id: título }.
@@ -47,7 +49,7 @@ export function leadership(people, rows, clans) {
     const last = alive.length ? alive : leaders.filter((p) => !leaders.some((o) => o !== p && reach(edges, o.id).has(p.id)));
     const heirs = [...new Set(edges.filter((e) => last.some((p) => p.id === e.parent)).map((e) => e.child))]
       .map((id) => byId[id]).filter((p) => p && !dead(p) && !alive.includes(p))
-      .filter((p) => !REQUIRED[clans[clanId]?.succession] || p.sheet?.sexo === REQUIRED[clans[clanId].succession])
+      .filter((p) => eligible(p.sheet?.sexo, REQUIRED[clans[clanId]?.succession]))
       .sort((a, b) => (Number(b.sheet?.idade) || -1) - (Number(a.sheet?.idade) || -1));
     heirs.forEach((p, i) => { titles[p.id] = i ? `${i + 1}º na sucessão` : gendered(p, 'Sucessor', 'Sucessora', 'Sucessor(a)'); });
   }

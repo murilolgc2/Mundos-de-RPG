@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.10.1', date: '2026-12-26', title: 'Ajuste na sucessão', changes: [
+    'Hermafroditas entram no Patriarcado e no Matriarcado; assexuais não entram nesses dois sistemas.',
+  ] },
   { version: '0.10.0', date: '2026-12-26', title: 'Sistemas de sucessão', changes: [
     'Clãs e famílias podem ser Patriarcado, Matriarcado ou Realeza.',
     'Hermafroditas e assexuais são tratados no masculino.',
