@@ -1,0 +1,201 @@
+// Lê a exportação do Kanka e separa o que tem lugar no site do que fica de fora. Sem tela e sem banco.
+
+// Pasta da exportação → aba do site. O resto é listado como deixado de fora.
+export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades' };
+const OTHERS = { locations: 'Locais', notes: 'Notas', events: 'Eventos', calendars: 'Calendários', quests: 'Missões', tags: 'Etiquetas', maps: 'Mapas', timelines: 'Linhas do tempo',
+  conversations: 'Conversas', dice_rolls: 'Rolagens de dados', attribute_templates: 'Modelos de atributos', bookmarks: 'Atalhos', whiteboards: 'Quadros brancos' };
+const METADATA = /(^|\/)(info|campaign)\.json$|(^|\/)(settings|gallery)\//;
+
+// ---------- ZIP (a exportação do Kanka vem compactada) ----------
+export function readZip(buffer) {
+  const view = new DataView(buffer);
+  let end = buffer.byteLength - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('Este arquivo .zip está incompleto ou não é um .zip.');
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  if (count === 0xffff || at === 0xffffffff) throw new Error('Este .zip é grande demais. Extraia e envie os arquivos .json.');
+  const files = new Map();
+  for (let i = 0; i < count; i++) {
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const skip = view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength));
+    at += 46 + nameLength + skip;
+    if (name.endsWith('/')) continue;
+    files.set(name, async () => {
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const bytes = new Uint8Array(buffer, start, size);
+      if (method === 0) return bytes;
+      if (method !== 8) throw new Error(`Compactação desconhecida em ${name}.`);
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    });
+  }
+  return files;
+}
+
+// ---------- texto ----------
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const decodeEntities = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, e) => {
+  if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? all;
+  const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+});
+// O HTML do Kanka vira o texto simples do site ("## Título" e **destaque**).
+export const htmlToText = (html) => decodeEntities(String(html ?? '')
+  .replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')
+  .replace(/\r?\n/g, ' ')
+  .replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, (_, t) => `\n## ${t.replace(/<[^>]*>/g, '')}\n`)
+  .replace(/<(strong|b)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _t, _a, t) => (t.replace(/<[^>]*>/g, '').trim() ? `**${t.replace(/<[^>]*>/g, '')}**` : ''))
+  .replace(/<li[^>]*>/gi, '\n• ')
+  .replace(/<\/(p|div|ul|ol|li|tr|blockquote)>|<br\s*\/?>/gi, '\n')
+  .replace(/<[^>]*>/g, ''))
+  .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// [character:12] ou [character:12|apelido] → menção do site, ou o nome quando o alvo não veio.
+export const mentions = (text, idOf, nameOf) => String(text ?? '').replace(/\[[a-z_-]+:(\d+)((?:\|[^\]]*)?)\]/gi, (_, id, rest) => {
+  const alias = rest.split('|').slice(1).find((p) => p && !/^(anchor|field):/.test(p));
+  return idOf(Number(id)) ? `{#${idOf(Number(id))}}` : alias ?? nameOf(Number(id)) ?? '';
+});
+
+// ---------- plano de importação ----------
+function guess(data) {
+  if (data.characterRaces || data.characterFamilies || data.organisationMemberships) return 'characters';
+  if (data.pivotMembers) return 'families';
+  if (data.members) return 'organisations';
+  if (data.itemCreators || 'price' in data || 'weight' in data) return 'items';
+  if ('charges' in data) return 'abilities';
+  if ('author_id' in data && 'date' in data) return 'journals';
+  return null;
+}
+
+const ROLE_WORDS = [
+  [/^ex[- ]?(husband|marido|esposo)$/, 'ex_esposo'], [/^ex[- ]?(wife|esposa|mulher)$/, 'ex_esposa'],
+  [/^(husband|marido|esposo)$/, 'esposo'], [/^(wife|esposa)$/, 'esposa'], [/^(lover|amante)$/, 'amante'],
+  [/^(father|pai)( adotivo| adoptive)?$|^(adoptive|adopted) father$/, 'pai'], [/^(mother|mãe|mae)( adotiva)?$|^(adoptive|adopted) mother$/, 'mae'],
+  [/^(son|filho)( adotivo)?$|^(adoptive|adopted) son$/, 'filho'], [/^(daughter|filha)( adotiva)?$|^(adoptive|adopted) daughter$/, 'filha'],
+  [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'],
+];
+export const familyRole = (text) => {
+  const value = String(text ?? '').trim().toLowerCase();
+  const role = ROLE_WORDS.find(([re]) => re.test(value))?.[1];
+  return role ? { role, adopted: /adot|adopt/.test(value) } : null;
+};
+
+const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const sex = (v) => (/^(m|male|masculino|homem|man)$/.test(fold(v)) ? 'm' : /^(f|female|feminino|mulher|woman)$/.test(fold(v)) ? 'f'
+  : /^hermafrodit|^hermaphrodit/.test(fold(v)) ? 'h' : /^assexual|^asexual/.test(fold(v)) ? 'a' : '');
+const itemType = (type) => (/armadura|armor|armour|escudo|shield|elmo|helm/.test(fold(type)) ? 'armadura'
+  : /artefato|artifact|reliquia|relic|amuleto|amulet|anel|ring/.test(fold(type)) ? 'artefato' : 'arma');
+const abilityType = (type) => ['Passivo', 'Suporte', 'Controle', 'Ataque'].find((t) => fold(type).startsWith(fold(t).slice(0, 5))) ?? 'Passivo';
+
+// files: [{ path, data }]. options: { characters: 'npcs' | 'personagens', loose: pasta escolhida para arquivos soltos }
+export function plan(files, { characters = 'npcs', loose = '' } = {}) {
+  const skipped = {};
+  const skip = (label, n = 1) => { if (n > 0) skipped[label] = (skipped[label] ?? 0) + n; };
+  const byFolder = Object.fromEntries(Object.keys(KINDS).map((k) => [k, []]));
+  for (const { path, data } of files) {
+    if (METADATA.test(path)) continue;
+    const parts = path.split('/');
+    const folder = parts.length > 1 ? parts[parts.length - 2] : '';
+    if (OTHERS[folder]) { skip(OTHERS[folder]); continue; }
+    const type = KINDS[folder] ? folder : data && (guess(data) ?? loose);
+    if (!byFolder[type] || !data?.name) { skip(folder ? `Módulo “${folder}”` : 'Arquivos que não reconheci'); continue; }
+    byFolder[type].push(data);
+  }
+
+  const items = [];
+  const names = new Map(); // id da entidade no Kanka → nome
+  const ofModel = {}; // "pasta:id" → chave do item
+  for (const [folder, list] of Object.entries(byFolder)) {
+    list.forEach((data, i) => {
+      const entity = data.entity ?? {};
+      const key = entity.id ? `e${entity.id}` : `${folder}${data.id ?? i}`;
+      ofModel[`${folder}:${data.id}`] = key;
+      const name = String(data.name).trim();
+      if (entity.id) names.set(entity.id, name);
+      const kind = folder === 'characters' && (characters === 'personagens' || /jogador|player|^pc$/.test(fold(entity.type))) ? 'personagens' : KINDS[folder];
+      items.push({ key, folder, kind, data, entity, entityId: entity.id ?? null, name: name.slice(0, 80), text: htmlToText(entity.entry ?? data.entry),
+        hidden: !!(entity.is_private ?? data.is_private), sheet: {}, links: {},
+        images: [entity.image_path, entity.image_uuid && `gallery/${entity.image_uuid}.`].filter(Boolean) });
+      if (name.length > 80) skip('Nomes cortados em 80 letras');
+    });
+  }
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const model = (folder, id) => byKey.get(ofModel[`${folder}:${id}`]);
+  const byEntity = (id) => byKey.get(`e${id}`);
+  const relations = [];
+
+  for (const item of items) {
+    const { data, entity, sheet, links } = item;
+    skip('Postagens extras dentro de fichas', entity.posts?.length ?? 0);
+    skip('Atributos de fichas', entity.entityAttributes?.length ?? 0);
+    skip('Locais ligados a fichas', entity.entityLocations?.length ?? 0);
+    skip('Lembretes de calendário', entity.reminders?.length ?? 0);
+    skip('Arquivos e links anexados', entity.assets?.length ?? 0);
+
+    if (item.folder === 'characters') {
+      for (const t of data.characterTraits ?? []) item.text += `\n\n## ${t.name}\n${htmlToText(t.entry)}`;
+      const list = (rows, key, folder) => (rows ?? []).map((r) => model(folder, r[key])?.key).filter(Boolean);
+      const races = list(data.characterRaces, 'race_id', 'races');
+      const clans = list(data.characterFamilies, 'family_id', 'families');
+      const orgs = (data.organisationMemberships ?? []).filter((m) => model('organisations', m.organisation_id));
+      [links.race, links.race2] = races;
+      [links.clan] = clans;
+      if (orgs.length) { links.afil = model('organisations', orgs[0].organisation_id).key; if (orgs[0].role) sheet.afil_cargo = String(orgs[0].role).slice(0, 80); }
+      skip('Raças além da segunda', races.length - 2);
+      skip('Famílias além da primeira', clans.length - 1);
+      skip('Afiliações além da primeira', orgs.length - 1);
+      if (data.title) sheet.titulo = String(data.title).slice(0, 80);
+      const age = String(data.age ?? '').trim();
+      if (/^\d{1,7}$/.test(age)) sheet.idade = age; else if (age) skip('Idades que não são um número');
+      if (data.sex) { if (sex(data.sex)) sheet.sexo = sex(data.sex); else skip('Sexos sem opção no site'); }
+      // Números fixos do Kanka: 1 vivo, 2 desaparecido, 3 morto.
+      const state = data.is_dead ? 'morto' : { 1: 'vivo', 2: 'desconhecido', 3: 'morto' }[entity.status_id];
+      if (state) sheet.estado = state;
+    }
+    if (item.folder === 'races') {
+      const parent = (entity.parent_id && byEntity(entity.parent_id)) || (data.race_id && model('races', data.race_id));
+      if (parent?.folder === 'races' && parent !== item) links.origin = parent.key;
+    } else if (entity.parent_id) skip('Hierarquias (item dentro de outro)');
+    if (item.folder === 'items') item.itemType = itemType(entity.type);
+    if (item.folder === 'families') item.clanType = 'familia';
+    if (item.folder === 'abilities') item.abilityType = abilityType(entity.type);
+  }
+
+  // Inventário: os equipamentos importados vão para os quadros da ficha; o que sobra, para a mochila.
+  const owners = new Map(); // habilidade → quem a tem
+  for (const item of items) {
+    const bag = [];
+    for (const row of item.entity.inventories ?? []) {
+      const gear = model('items', row.item_id);
+      if (!['npcs', 'personagens'].includes(item.kind) || !gear) { skip('Itens de inventário sem correspondência'); continue; }
+      const slot = { arma: ['arma'], armadura: ['armadura', 'armadura2'], artefato: ['artefato', 'artefato2'] }[gear.itemType].find((s) => !item.links[s]);
+      if (slot) item.links[slot] = gear.key; else bag.push(gear.name);
+    }
+    if (bag.length) item.sheet.mochila = bag.join('\n').slice(0, 4000);
+    for (const row of item.entity.abilities ?? []) {
+      const ability = model('abilities', row.ability_id);
+      if (ability) owners.set(ability, [...(owners.get(ability) ?? []), item]);
+    }
+    for (const r of item.entity.relationships ?? []) {
+      const other = byEntity(r.target_id);
+      const family = familyRole(r.relation);
+      const people = [item, other].every((p) => ['npcs', 'personagens'].includes(p?.kind));
+      if (family && people && other !== item) relations.push({ from: item.key, to: other.key, ...family });
+      else skip('Ligações que não são parentesco ou apontam para fora');
+    }
+  }
+  // Uma habilidade de um só dono fica nele; a de vários é marcada na ficha de cada personagem.
+  for (const [ability, list] of owners) {
+    if (list.length === 1) ability.links.owner = list[0].key;
+    else for (const person of list) {
+      if (person.kind === 'personagens') (person.links.abilities ??= []).push(ability.key);
+      else skip('Habilidades repetidas em fichas que não são de personagem');
+    }
+  }
+  return { items, relations, skipped, names };
+}

@@ -2,13 +2,13 @@ import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { ROLES, COUPLE, kinship, generations, parentEdges, reach } from './family.js';
 import { openDialog } from './dialog.js';
+import { thumb } from './crop.js';
 import { leadership, PEOPLE } from './rules.js';
 
 const focused = new Map(); // de quem a árvore está sendo vista, por página
 const ORDER = ['Espos', 'Cônj', 'Ex-', 'Amante', 'Pai', 'Mãe', 'Filh', 'Irm', 'Avô', 'Avó', 'Neta', 'Neto', 'Bis', 'Tata', 'Tio', 'Tia', 'Sobrinh', 'Prim'];
 const rank = (label) => { const i = ORDER.findIndex((o) => label.startsWith(o)); return i < 0 ? ORDER.length : i; };
 const sexesOf = (entries) => Object.fromEntries(entries.map((e) => [e.id, e.sheet?.sexo]));
-const initial = (name) => `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
 
 export function genealogy({ page, entries, rows, members, url, href, editable }) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
@@ -35,7 +35,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
       <label>Ver a partir de<select data-view>${ids.map((id) => `<option value="${id}" ${id === focus ? 'selected' : ''}>${esc(byId[id].name)}</option>`).join('')}</select></label>
       <div class="tree"><div class="tree-inner"><svg aria-hidden="true"></svg>${levels.map((level) => `<div class="level">${level.map((id) => `
         <div class="kin${id === focus ? ' focus' : ''}${members.includes(id) ? ' member' : ''}" data-node="${id}">${mark(byId[byId[id].clan_id])}
-          <button type="button" data-focus="${id}">${url(byId[id].image_path) ? `<img src="${esc(url(byId[id].image_path))}" alt="">` : initial(byId[id].name)}
+          <button type="button" data-focus="${id}">${thumb(url(byId[id].image_path), byId[id].name, byId[id].crop)}
           <strong>${esc(byId[id].name)}${byId[id].sheet?.estado === 'morto' ? ' †' : ''}</strong>${titles[id] ? `<em>${titles[id]}</em>` : ''}<small>${id === focus ? 'Em foco' : labels[id] ?? 'Sem parentesco direto'}</small></button>
           <a href="${href(byId[id])}">Abrir ficha</a></div>`).join('')}</div>`).join('')}</div></div>
       <p class="muted legend"><span class="l-child">Filhos e irmãos</span><span class="l-adopted">Adoção</span><span class="l-wed">Casal</span><span class="l-ex">Ex-casal</span><span class="l-lover">Amante</span><span class="l-cousin">Primos informados</span></p>

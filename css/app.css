@@ -186,3 +186,15 @@ fieldset.date{display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr
 .kin .mark{position:absolute;inset:6px;display:grid;place-items:center;opacity:.16;z-index:-1;pointer-events:none;font-size:5.5rem;overflow:hidden}
 .kin .mark img{width:100%;height:100%;object-fit:contain;border-radius:0}
 .book .lead{display:flow-root}
+
+.frame{display:block;width:100%;aspect-ratio:1;overflow:hidden;border-radius:inherit}
+.frame img,.art .frame img,.thumb .frame img{display:block;width:100%;height:100%;object-fit:cover}
+.art,.gallery .art{aspect-ratio:1}
+.kin .frame{width:3.5rem;height:3.5rem;border-radius:50%}.kin .frame img{width:100%;height:100%;border-radius:0}
+.peek .frame{border-radius:6px}.peek .frame img{width:100%;height:100%;object-fit:cover}
+.suggest .frame{width:2rem;flex:none;border-radius:4px}.suggest .frame img{width:100%;height:100%}
+dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 1rem;padding-bottom:.75rem}
+.crop-view{width:11rem;border:2px solid var(--brass);border-radius:8px;overflow:hidden;cursor:grab;touch-action:none;align-self:start}
+.crop input[type=range]{padding:0;border:0;background:none}
+@media(max-width:600px){dialog.wide fieldset.crop{grid-template-columns:minmax(0,1fr)}.crop-view{margin:0 auto .75rem}}
+.visibility{display:inline-flex;gap:.5rem;align-items:center;margin-left:.5rem}.visibility button{padding:.1rem .6rem;font-size:.85rem}

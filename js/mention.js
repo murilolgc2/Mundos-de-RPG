@@ -1,15 +1,16 @@
 // Menções: enquanto se escreve, "{" busca o que está cadastrado. O texto guarda {#id}; a tela mostra o nome.
 import { escapeHtml as esc, originLabel, TYPED } from './lib.js';
+import { frame, readCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function buildTargets(entries, abilities, rpgId, url) {
   const kind = (e) => e.kind === 'historias' ? 'Livro' : e.kind === 'afiliacoes' ? 'Afiliação' : originLabel(e.kind, TYPED[e.kind] ? e : undefined);
   const list = [
-    ...entries.map((e) => ({ id: e.id, name: e.name, type: kind(e), href: `#/rpg/${rpgId}/${e.kind}/${e.id}`, image: url(e.image_path) })),
+    ...entries.map((e) => ({ id: e.id, name: e.name, type: kind(e), href: `#/rpg/${rpgId}/${e.kind}/${e.id}`, image: url(e.image_path), crop: e.crop })),
     ...abilities.map((a) => {
       const owner = entries.find((e) => e.id === a.entry_id);
-      return { id: a.id, name: a.name, type: 'Habilidade', href: `#/rpg/${rpgId}/${owner ? `${owner.kind}/${owner.id}` : 'habilidades'}`, image: url(a.image_path) };
+      return { id: a.id, name: a.name, type: 'Habilidade', href: `#/rpg/${rpgId}/${owner ? `${owner.kind}/${owner.id}` : 'habilidades'}`, image: url(a.image_path), crop: a.crop };
     }),
   ];
   // Nomes repetidos ganham o tipo, para dar para escolher.
@@ -46,7 +47,7 @@ export const decode = (text, targets) => replaceIds(text, targets, (t, all) => t
 export const plain = (text, targets) => replaceIds(text, targets, (t) => t?.name ?? '???');
 // Recebe HTML já escapado e troca as menções por links.
 export const linkify = (html, targets) => replaceIds(html, targets, (t) => t
-  ? `<a class="mention" href="${esc(t.href)}" data-kind="${esc(t.type)}" data-img="${esc(t.image)}">${esc(t.name)}</a>`
+  ? `<a class="mention" href="${esc(t.href)}" data-kind="${esc(t.type)}" data-img="${esc(t.image)}" data-crop="${Object.values(readCrop(t.crop)).join()}">${esc(t.name)}</a>`
   : '<span class="muted">???</span>');
 
 // Lista de sugestões embaixo do campo de texto.
@@ -60,7 +61,7 @@ export function attach(field, targets) {
   let at = null;
   const close = () => { list.hidden = true; shown = []; };
   const paint = () => {
-    list.innerHTML = shown.map((t, i) => `<li><button type="button" data-i="${i}" aria-current="${i === active}">${t.image ? `<img src="${esc(t.image)}" alt="">` : `<span class="initial">${esc([...t.name][0])}</span>`}<strong>${esc(t.label)}</strong><small>${esc(t.type)}</small></button></li>`).join('');
+    list.innerHTML = shown.map((t, i) => `<li><button type="button" data-i="${i}" aria-current="${i === active}">${t.image ? frame(t.image, t.crop) : `<span class="initial">${esc([...t.name][0])}</span>`}<strong>${esc(t.label)}</strong><small>${esc(t.type)}</small></button></li>`).join('');
     list.hidden = !shown.length;
     list.querySelectorAll('button').forEach((b) => {
       b.onpointerdown = (e) => e.preventDefault();
@@ -106,8 +107,9 @@ export function watchMentions() {
   const show = (e) => {
     const link = e.target.closest?.('a.mention');
     if (!link) return;
-    const { img, kind } = link.dataset;
-    box.innerHTML = `${img ? `<img src="${esc(img)}" alt="">` : `<span class="initial">${esc([...link.textContent][0])}</span>`}<strong>${esc(link.textContent)}</strong><small>${esc(kind)} · clique para abrir</small>`;
+    const { img, kind, crop } = link.dataset;
+    const [x, y, z] = (crop ?? '').split(',');
+    box.innerHTML = `${img ? frame(img, { x, y, z }) : `<span class="initial">${esc([...link.textContent][0])}</span>`}<strong>${esc(link.textContent)}</strong><small>${esc(kind)} · clique para abrir</small>`;
     box.hidden = false;
     const r = link.getBoundingClientRect();
     box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8))}px`;

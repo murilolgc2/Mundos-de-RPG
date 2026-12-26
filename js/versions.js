@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.13.0', date: '2026-12-26', title: 'Criação pelos jogadores, miniaturas e importação do Kanka', changes: [
+    'Jogadores criam NPCs, clãs e famílias, equipamentos, afiliações e livros de história, e cuidam do que criaram.',
+    'Ao escolher a foto, dá para ajustar o foco e o zoom da miniatura, usada nos itens e nas menções.',
+    'O mestre e o adm importam do Kanka (.json ou .zip) o que tem lugar no site.',
+    'Evoluções e subdivisões só aparecem quando existem, e o mestre escolhe se os jogadores as veem.',
+  ] },
   { version: '0.12.0', date: '2026-12-26', title: 'Afiliações, histórias e linha do tempo', changes: [
     'Aba Afiliações, ligada à ficha de personagens e NPCs.',
     'Aba História com livros, e Origem, Passado e Trajetória na ficha do personagem.',

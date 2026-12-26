@@ -10,16 +10,15 @@ import { upload, removeImages, urls } from './images.js';
 import { buildTargets, attach, encode, decode, plain, linkify } from './mention.js';
 import { storiesHtml, editStory } from './stories.js';
 import { readCalendar } from './dates.js';
+import { thumb, cropFields, bindCrop } from './crop.js';
 
 export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
 let typeFilter = '';
 let originFilter = null;
 const kindFilter = {};
 
-const picture = (url, name) => url ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
-
 const abilityList = (list, url, canEdit, targets) => list.length ? `<ul class="abilities">${list.map((a) => `<li>
-  <div class="thumb">${picture(url(a.image_path), a.name)}</div>
+  <div class="thumb">${thumb(url(a.image_path), a.name, a.crop)}</div>
   <div><strong>${esc(a.name)}</strong> <span class="tag ${a.type.toLowerCase()}">${a.type}</span>${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
   <p>${linkify(esc(a.description), targets)}</p></div>
   ${canEdit(a) ? `<button class="ghost" data-ability="${a.id}">Editar</button>` : ''}</li>`).join('')}</ul>`
@@ -66,16 +65,17 @@ export async function content(ctx) {
       ? `<p><strong><em>Evolução de:</em></strong> ${link(origin)} (raça superior)</p>${race.sheet.como_evoluir ? `<p><strong><em>Como evoluir:</em></strong> ${esc(race.sheet.como_evoluir)}</p>` : ''}`
       : `<p><strong><em>Subdivisão de:</em></strong> ${link(origin)}</p>`;
     const children = entries.filter((e) => e.kind === 'racas' && e.sheet?.origem_id === race.id);
-    const block = (type, title, button) => {
+    // O mestre decide, uma a uma, o que os jogadores enxergam. O banco não entrega a raça oculta a eles.
+    const visibility = (c) => can.seesHidden ? `<span class="visibility"><span class="tag">${c.hidden ? 'Oculta dos jogadores' : 'Visível aos jogadores'}</span><button class="ghost" data-visibility="${c.id}">${c.hidden ? 'Mostrar' : 'Ocultar'}</button></span>` : '';
+    const block = (type, title) => {
       const list = children.filter((c) => c.sheet.origem_tipo === type);
-      const add = can.create('racas') ? `<button data-derive="${type}">${button}</button>` : '';
-      return list.length || add ? `<div class="head"><h2>${title}</h2>${add}</div>${list.length ? `<ul>${list.map((c) => `<li>${link(c)}${c.sheet.como_evoluir && type === 'evolucao' ? `: ${esc(c.sheet.como_evoluir)}` : ''}</li>`).join('')}</ul>` : '<p>Nenhuma ainda.</p>'}` : '';
+      return list.length ? `<h2>${title}</h2><ul>${list.map((c) => `<li>${link(c)}${c.sheet.como_evoluir && type === 'evolucao' ? `: ${esc(c.sheet.como_evoluir)}` : ''}${visibility(c)}</li>`).join('')}</ul>` : '';
     };
     const inherited = origin ? raceAbilities(race.id, byId, abilities).filter((a) => a.entry_id !== race.id) : [];
-    const heritage = origin ? `<div class="head"><h2>Herdadas de ${esc(origin.name)}</h2>${can.edit(race) ? '<button data-inherit>Escolher herdadas</button>' : ''}</div>
-      ${inherited.length ? grouped(inherited, '') : '<p>Nenhuma escolhida.</p>'}` : '';
-    return `${from}${block('evolucao', 'Evoluções', '+ Evolução')}${block('subdivisao', 'Subdivisões', '+ Subdivisão')}${heritage}`;
+    const heritage = inherited.length ? `<h2>Herdadas de ${esc(origin.name)}</h2>${grouped(inherited, '')}` : '';
+    return `${from}${block('evolucao', 'Evoluções')}${block('subdivisao', 'Subdivisões')}${heritage}`;
   };
+  const raceButtons = (race) => `${can.create('racas') ? '<button class="ghost" data-derive="evolucao">+ Evolução</button><button class="ghost" data-derive="subdivisao">+ Subdivisão</button>' : ''}${byId[race.sheet?.origem_id] && can.edit(race) ? '<button class="ghost" data-inherit>Escolher herdadas</button>' : ''}`;
 
   let html;
   if (section === 'habilidades') {
@@ -94,7 +94,7 @@ export async function content(ctx) {
       const clan = entries.find((e) => e.id === entry.clan_id);
       const members = entries.filter((e) => e.race_id === entry.id || e.clan_id === entry.id);
       const player = section === 'personagens';
-      const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : picture('', entry.name);
+      const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : thumb('', entry.name);
       const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>` : ''}${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>${originLabel('clas', clan)}:</em></strong> ${link(clan)}</p>` : ''}`;
       const buttons = can.edit(entry) ? `<div class="row">${player ? '<button data-choose>Escolher habilidades</button>' : ''}<button data-new-ability>+ Adicionar</button></div>` : '';
       const traits = section === 'historias' ? '' : `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
@@ -113,6 +113,7 @@ export async function content(ctx) {
           members: section === 'clas' ? members.map((m) => m.id) : [entry.id], editable: section !== 'clas' && can.edit(entry) });
       }
       html = `<div class="head"><a href="${base}">‹ ${label}</a>
+          ${section === 'racas' ? `<div class="row">${raceButtons(entry)}</div>` : ''}
           ${can.edit(entry) ? `<div class="row">${player ? '<button data-sheet-edit>Editar ficha</button>' : ''}${section === 'npcs' ? '<button data-vitals>Idade, sexo e liderança</button>' : ''}<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button>${can.remove(entry) ? '<button class="danger" data-delete>Apagar</button>' : ''}</div>` : ''}</div>
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${player ? `${sheetHtml(entry, art, clean, (e) => `#/rpg/${found.id}/${e.kind}/${e.id}`, titles[entry.id])}
@@ -125,14 +126,14 @@ export async function content(ctx) {
     const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${chips}
       ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}">
-        <div class="art">${picture(url(e.image_path), e.name)}</div><span>${esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}</a>`).join('')}</div>`
+        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}`;
   }
 
   function bind(root, refresh) {
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
-      table: 'entries', row, title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
+      table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
       affiliations: section === 'npcs' ? entries.filter((e) => e.kind === 'afiliacoes') : null,
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
       races: entries.filter((e) => e.kind === 'racas'),
@@ -144,7 +145,7 @@ export async function content(ctx) {
     // Na aba Habilidades dá para escolher a origem entre as fichas que o usuário pode editar.
     const origins = (row) => [...(can.create('habilidades') ? [['', 'Sem origem']] : []), ...entries.filter((e) => can.edit(e) || e.id === row?.entry_id).map((e) => [e.id, `${originLabel(e.kind, e)}: ${e.name}`])];
     const editAbility = (row) => form(root, refresh, {
-      table: 'abilities', row, title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row, targets,
+      table: 'abilities', row, image: row && url(row.image_path), title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row, targets,
       defaults: { rpg_id: found.id, entry_id: entry?.id ?? null }, owner: can.seesHidden,
       selects: [['type', 'Tipo', TYPES.map((t) => [t, t])], ...(section === 'habilidades' ? [['entry_id', 'Origem', origins(row)]] : [])], done: refresh,
     });
@@ -162,7 +163,11 @@ export async function content(ctx) {
       const { idade_max, imortal, sexos } = entry.sheet ?? {};
       form(root, refresh, { table: 'entries', row: null, targets, title: el.dataset.derive === 'evolucao' ? `Evolução de ${entry.name}` : `Subdivisão de ${entry.name}`,
         defaults: { rpg_id: found.id, kind: 'racas', sheet: { idade_max, imortal, sexos, origem_id: entry.id, origem_tipo: el.dataset.derive } },
-        owner: can.seesHidden, selects: [], races: entries.filter((e) => e.kind === 'racas'), done: (id) => { location.hash = `${base}/${id}`; } });
+        owner: can.seesHidden, askVisible: can.seesHidden, selects: [], races: entries.filter((e) => e.kind === 'racas'), done: (id) => { location.hash = `${base}/${id}`; } });
+    });
+    click('[data-visibility]', async (el) => {
+      const child = byId[el.dataset.visibility];
+      if (await saveEntry(child, { hidden: !child.hidden })) refresh();
     });
     click('[data-inherit]', () => {
       const from = raceAbilities(entry.sheet.origem_id, byId, abilities);
@@ -220,7 +225,7 @@ const raceFields = (data = {}, races = [], selfId) => `${originFields(data, race
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
 
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, done, clanOf, races, targets, affiliations }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, targets, affiliations }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -232,7 +237,9 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     <label>Cargo na afiliação<input name="afil_cargo" maxlength="80" value="${esc(row?.sheet?.afil_cargo)}"></label>` : ''}
     <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-    ${owner ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
+    ${cropFields()}
+    ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
+    ${owner && !askVisible ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
     <div class="row end">${deletable ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}
       <button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`;
   root.append(dialog);
@@ -240,6 +247,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   attach(dialog.querySelector('[name=description]'), targets);
   dialog.addEventListener('close', () => dialog.remove());
   const el = dialog.querySelector('form');
+  const crop = bindCrop(el, image, row?.crop);
   dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
   const remove = dialog.querySelector('[data-remove]');
   if (remove) remove.onclick = async () => {
@@ -255,7 +263,12 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     const values = { name: el.elements.name.value.trim(), description: encode(el.elements.description.value.trim(), targets) };
     if (!values.name) return toast('Dê um nome.');
     for (const [key] of selects) values[key] = el.elements[key].value || null;
-    if (owner) values.hidden = el.elements.hidden.checked;
+    if (owner && !askVisible) values.hidden = el.elements.hidden.checked;
+    if (askVisible) {
+      if (!el.elements.visivel.value) return toast('Escolha se os jogadores vão ver.');
+      values.hidden = el.elements.visivel.value === 'nao';
+    }
+    values.crop = crop();
     if (table === 'entries' && defaults.kind === 'racas') {
       const kind = el.elements.origem_tipo.value;
       const from = el.elements.origem_id.value;

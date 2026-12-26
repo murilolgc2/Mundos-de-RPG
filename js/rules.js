@@ -3,6 +3,8 @@ import { parentEdges, reach } from './family.js';
 
 export const SEXES = [['m', 'Masculino'], ['f', 'Feminino'], ['h', 'Hermafrodita'], ['a', 'Assexual']];
 export const PEOPLE = ['personagens', 'npcs'];
+// O que qualquer jogador cria e depois cuida (o mesmo que private.player_kind no banco).
+export const PLAYER_KINDS = ['personagens', 'npcs', 'clas', 'armas', 'afiliacoes', 'historias'];
 
 // Com duas raças (híbrido) vale a maior idade, todos os sexos das duas e a imortalidade de qualquer uma.
 export function raceRules(ids, byId) {
@@ -62,8 +64,8 @@ export function permissions(userId, rpg, member) {
   const manager = owner || member?.role === 'adm';
   const seesHidden = owner || (member?.role === 'adm' && !!member.gm_view);
   const aux = (section) => member?.role === 'auxiliar' && (member.sections ?? []).includes(section);
-  const create = (section) => manager || section === 'personagens' || aux(section);
-  const edit = (e) => (!e.hidden || seesHidden) && (manager || aux(e.kind) || (e.created_by === userId && e.kind === 'personagens'));
+  const create = (section) => manager || PLAYER_KINDS.includes(section) || aux(section);
+  const edit = (e) => (!e.hidden || seesHidden) && (manager || aux(e.kind) || (e.created_by === userId && PLAYER_KINDS.includes(e.kind)));
   return { owner, manager, seesHidden, create, edit, remove: (e) => edit(e) && (manager || e.created_by === userId) };
 }
 

@@ -2,6 +2,7 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { SECTIONS, findSection, readDisplays, THEMES } from './lib.js';
 import { urls } from './images.js';
+import { thumb } from './crop.js';
 import { buildTargets, plain } from './mention.js';
 
 let timers = [];
@@ -49,7 +50,7 @@ export async function dashboard({ found, can }) {
       const show = () => {
         const it = list[i];
         stage.innerHTML = `<a class="slide" href="${it.href}">
-          <div class="art">${url(it.image_path) ? `<img src="${esc(url(it.image_path))}" alt="">` : `<span class="initial">${esc([...it.name][0])}</span>`}</div>
+          <div class="art">${thumb(url(it.image_path), it.name, it.crop)}</div>
           <strong>${esc(it.name)}</strong><p>${esc(plain(it.description, targets))}</p></a>`;
         controls.querySelector('span').textContent = `${i + 1} de ${list.length}`;
       };

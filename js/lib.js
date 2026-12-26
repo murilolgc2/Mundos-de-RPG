@@ -9,7 +9,7 @@ export function parseRoute(hash) {
   const [, a, b, c, d] = (hash || '').split('/');
   if (a === 'novidades') return { view: 'news' };
   if (a === 'rpg' && b) {
-    const section = c === 'participantes' || findSection(c) ? c : 'painel';
+    const section = ['participantes', 'importar'].includes(c) || findSection(c) ? c : 'painel';
     return { view: 'rpg', id: b, section, ...(d && section !== 'painel' ? { item: d } : {}) };
   }
   if (a === 'convite' && b) return { view: 'invite', code: b };

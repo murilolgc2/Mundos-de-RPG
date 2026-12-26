@@ -9,7 +9,8 @@ test('o que cada cargo pode', () => {
   const meu = { kind: 'personagens', created_by: 'eu' };
   const oculto = { ...npc, hidden: true };
   const jog = permissions('eu', rpg, { role: 'jogador' });
-  assert.deepEqual([jog.create('personagens'), jog.create('npcs'), jog.edit(meu), jog.edit(npc), jog.edit({ ...meu, kind: 'npcs' }), jog.seesHidden], [true, false, true, false, false, false]);
+  for (const kind of ['personagens', 'npcs', 'clas', 'armas', 'afiliacoes', 'historias']) assert.ok(jog.create(kind) && jog.edit({ kind, created_by: 'eu' }) && jog.remove({ kind, created_by: 'eu' }) && !jog.edit({ kind, created_by: 'outro' }), kind);
+  assert.deepEqual([jog.create('racas'), jog.create('bestiario'), jog.edit(meu), jog.edit(npc), jog.edit({ ...meu, kind: 'racas' }), jog.seesHidden], [false, false, true, false, false, false]);
   const aux = permissions('eu', rpg, { role: 'auxiliar', sections: ['npcs'] });
   assert.deepEqual([aux.create('npcs'), aux.create('racas'), aux.edit(npc), aux.edit(oculto), aux.remove(npc), aux.manager], [true, false, true, false, false, false]);
   const adm = permissions('eu', rpg, { role: 'adm', gm_view: false });

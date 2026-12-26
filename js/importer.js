@@ -1,0 +1,184 @@
+// Tela de importação do Kanka. Só o mestre e o adm chegam aqui.
+import { db } from './supabase.js';
+import { esc, toast, must } from './ui.js';
+import { upload, removeImages } from './images.js';
+import { readZip, plan, mentions, KINDS } from './kanka.js';
+import { findSection } from './lib.js';
+
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const LOOSE = [['', 'Descobrir sozinho'], ['characters', 'Personagens'], ['families', 'Famílias'], ['organisations', 'Organizações'], ['races', 'Raças'],
+  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['abilities', 'Habilidades']];
+
+async function readFiles(list) {
+  const files = [];
+  const images = new Map();
+  const parse = (path, bytes) => {
+    try { files.push({ path, data: JSON.parse(new TextDecoder().decode(bytes)) }); }
+    catch { files.push({ path, data: null }); }
+  };
+  for (const file of list) {
+    if (/\.zip$/i.test(file.name)) {
+      for (const [path, read] of readZip(await file.arrayBuffer())) {
+        if (/\.json$/i.test(path)) parse(path, await read());
+        else images.set(path, read);
+      }
+    } else if (/\.json$/i.test(file.name)) parse(file.name, await file.arrayBuffer());
+  }
+  return { files, images };
+}
+
+const findImage = (images, wanted) => {
+  for (const want of wanted) {
+    for (const [path, read] of images) if (path === want || (want.endsWith('.') && path.startsWith(want))) return { path, read };
+  }
+  return null;
+};
+
+async function run(found, can, { items, relations, skipped, names }, images, progress) {
+  const failed = [];
+  const notes = { ...skipped };
+  const skip = (label) => { notes[label] = (notes[label] ?? 0) + 1; };
+  const [entries, abilities] = await Promise.all([
+    must(db.from('entries').select('id,kind,name').eq('rpg_id', found.id)),
+    must(db.from('abilities').select('id,name').eq('rpg_id', found.id)),
+  ]);
+  const same = (rows, name) => rows.find((r) => r.name.toLowerCase() === name.toLowerCase());
+  const ids = new Map(); // chave do plano → id no site
+  const created = [];
+  let existing = 0;
+  let done = 0;
+
+  const picture = async (item) => {
+    if (!item.images.length) return null;
+    const hit = findImage(images, item.images);
+    const type = hit && MIME[hit.path.split('.').pop().toLowerCase()];
+    if (!type) { skip('Imagens que não vieram nos arquivos ou têm outro formato'); return null; }
+    try { return await upload(found.id, new Blob([await hit.read()], { type })); }
+    catch { skip('Imagens que não puderam ser enviadas'); return null; }
+  };
+
+  // Primeiro cria tudo, para depois ligar uns aos outros.
+  const fichas = items.filter((i) => i.kind !== 'habilidades');
+  for (const item of fichas) {
+    progress(`Criando ${++done} de ${items.length}: ${item.name}`);
+    const old = same(entries.filter((e) => e.kind === item.kind), item.name);
+    if (old) { ids.set(item.key, old.id); existing++; continue; }
+    if (item.hidden && !can.seesHidden) { skip('Fichas privadas (só quem tem visão de mestre importa)'); continue; }
+    const image_path = await picture(item);
+    const { data, error } = await db.from('entries').insert({ rpg_id: found.id, kind: item.kind, name: item.name, hidden: item.hidden, image_path,
+      ...(item.itemType ? { item_type: item.itemType } : {}), ...(item.clanType ? { clan_type: item.clanType } : {}) }).select('id').single();
+    if (error) { await removeImages([image_path]); failed.push(item.name); continue; }
+    ids.set(item.key, data.id);
+    created.push(item);
+  }
+
+  const powers = items.filter((i) => i.kind === 'habilidades');
+  for (const item of powers) {
+    progress(`Criando ${++done} de ${items.length}: ${item.name}`);
+    const old = same(abilities, item.name);
+    if (old) { ids.set(item.key, old.id); existing++; continue; }
+    if (item.hidden && !can.seesHidden) { skip('Fichas privadas (só quem tem visão de mestre importa)'); continue; }
+    const image_path = await picture(item);
+    const { data, error } = await db.from('abilities').insert({ rpg_id: found.id, entry_id: ids.get(item.links.owner) ?? null, name: item.name,
+      type: item.abilityType, hidden: item.hidden, image_path }).select('id').single();
+    if (error) { await removeImages([image_path]); failed.push(item.name); continue; }
+    ids.set(item.key, data.id);
+    created.push(item);
+  }
+
+  const byEntity = new Map(items.filter((i) => i.entityId).map((i) => [i.entityId, ids.get(i.key)]));
+  const textOf = (item, max) => {
+    const text = mentions(item.text, (id) => byEntity.get(id), (id) => names.get(id));
+    if (text.length > max) skip('Textos cortados por serem longos demais');
+    return text.slice(0, max);
+  };
+  done = 0;
+  for (const item of created) {
+    progress(`Ligando ${++done} de ${created.length}: ${item.name}`);
+    const id = ids.get(item.key);
+    let changes;
+    if (item.kind === 'habilidades') changes = { description: textOf(item, 5000) };
+    else {
+      const { links } = item;
+      const sheet = { ...item.sheet };
+      const slots = { raca2: 'raca2_id', afil: 'afil_id', arma: 'arma_id', armadura: 'armadura_id', armadura2: 'armadura2_id', artefato: 'artefato_id', artefato2: 'artefato2_id' };
+      for (const [link, field] of Object.entries(slots)) if (ids.get(links[link])) sheet[field] = ids.get(links[link]);
+      if (ids.get(links.origin)) Object.assign(sheet, { origem_id: ids.get(links.origin), origem_tipo: 'subdivisao' });
+      if (links.abilities) sheet.habilidades = links.abilities.map((k) => ids.get(k)).filter(Boolean);
+      changes = { description: textOf(item, 20000), sheet, race_id: ids.get(links.race) ?? null, clan_id: ids.get(links.clan) ?? null };
+    }
+    const { error } = await db.from(item.kind === 'habilidades' ? 'abilities' : 'entries').update(changes).eq('id', id);
+    if (error) failed.push(`${item.name} (texto e ligações)`);
+  }
+
+  const fresh = new Set(created.map((i) => i.key));
+  for (const r of relations) {
+    const person_id = ids.get(r.from);
+    const relative_id = ids.get(r.to);
+    if (!person_id || !relative_id || (!fresh.has(r.from) && !fresh.has(r.to))) continue;
+    const cousin = r.role.startsWith('prim');
+    const { error } = await db.from('relations').insert({ rpg_id: found.id, person_id, relative_id, role: r.role, adopted: r.adopted, degree: cousin ? 1 : null });
+    // 23505: o par já está ligado (o Kanka costuma guardar os dois sentidos).
+    if (error && error.code !== '23505') failed.push('Um parentesco');
+  }
+  return { created: created.length, existing, failed, notes };
+}
+
+const counts = (items) => {
+  const total = {};
+  for (const i of items) total[i.kind] = (total[i.kind] ?? 0) + 1;
+  return Object.entries(total).map(([kind, n]) => `<li>${findSection(kind)[1]}: <strong>${n}</strong></li>`).join('');
+};
+const leftOut = (notes) => Object.entries(notes).map(([label, n]) => `<li>${esc(label)}: <strong>${n}</strong></li>`).join('');
+
+export function importer({ found, can }) {
+  const html = `<h1>Importar do Kanka</h1>
+    <section class="panel"><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
+      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários e habilidades). O resto é descartado e listado.</p>
+    <label>Arquivos<input type="file" data-files accept=".json,.zip" multiple></label>
+    <label>Personagens do Kanka entram como<select data-characters><option value="npcs">NPCs</option><option value="personagens">Personagens</option></select></label>
+    <label>Arquivos soltos são<select data-loose>${LOOSE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+    <button data-read>Ler arquivos</button></section><div data-result></div>`;
+
+  function bind(root) {
+    const out = root.querySelector('[data-result]');
+    const read = root.querySelector('[data-read]');
+    root.querySelectorAll('[data-files], [data-characters], [data-loose]').forEach((el) => { el.onchange = () => { out.innerHTML = ''; }; });
+    read.onclick = async () => {
+      const chosen = [...root.querySelector('[data-files]').files];
+      if (!chosen.length) return toast('Escolha os arquivos.');
+      read.disabled = true;
+      try {
+        const { files, images } = await readFiles(chosen);
+        const result = plan(files, { characters: root.querySelector('[data-characters]').value, loose: root.querySelector('[data-loose]').value });
+        out.innerHTML = `<section class="panel"><h2>O que vai entrar</h2>${result.items.length ? `<ul>${counts(result.items)}</ul>` : '<p>Nada com lugar no site.</p>'}
+          ${Object.keys(result.skipped).length ? `<h2>O que será descartado</h2><ul>${leftOut(result.skipped)}</ul>` : ''}
+          ${result.items.length ? '<button data-go>Importar</button>' : ''}<p data-progress aria-live="polite"></p></section>`;
+        const go = out.querySelector('[data-go]');
+        if (go) go.onclick = async () => {
+          go.disabled = true;
+          // Sair da página no meio deixaria a importação pela metade.
+          const warn = (e) => e.preventDefault();
+          addEventListener('beforeunload', warn);
+          const progress = out.querySelector('[data-progress]');
+          try {
+            const end = await run(found, can, result, images, (text) => { progress.textContent = text; });
+            const all = !end.failed.length && !Object.keys(end.notes).length;
+            out.innerHTML = `<section class="panel"><h2>${all ? 'Tudo foi importado ✔' : 'Importação concluída, com sobras'}</h2>
+              <p>Criados: <strong>${end.created}</strong>.${end.existing ? ` Já existiam com o mesmo nome e não foram alterados: <strong>${end.existing}</strong>.` : ''}</p>
+              ${Object.keys(end.notes).length ? `<h2>Ficou de fora</h2><ul>${leftOut(end.notes)}</ul>` : ''}
+              ${end.failed.length ? `<h2>Não consegui salvar</h2><p>${end.failed.map(esc).join(', ')}</p>` : ''}</section>`;
+          } catch {
+            progress.textContent = 'A importação parou. Verifique a internet e tente de novo.';
+            go.disabled = false;
+          }
+          removeEventListener('beforeunload', warn);
+        };
+      } catch (err) {
+        toast(err.message);
+      }
+      read.disabled = false;
+    };
+  }
+  return { html, bind };
+}

@@ -6,6 +6,7 @@ import { VERSIONS } from './versions.js';
 import { content } from './content.js';
 import { dashboard } from './dashboard.js';
 import { timeline } from './timeline.js';
+import { importer } from './importer.js';
 import { removeImages } from './images.js';
 
 export function login() {
@@ -70,7 +71,7 @@ function person(m, found, can, user) {
     ${removable ? `<button class="danger" data-remove="${m.user_id}">Remover</button>` : ''}${controls}</li>`;
 }
 
-function sidebar(rpgs, found, section, userName) {
+function sidebar(rpgs, found, section, userName, manager) {
   const link = (slug, label, icon) => `<a href="#/rpg/${found.id}${slug === 'painel' ? '' : `/${slug}`}" ${slug === section ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`;
   return `<aside class="side">
     <details class="switch"><summary class="${cover(found.id)}"><strong>${esc(found.name)}</strong><span>Trocar de mundo ▾</span></summary>
@@ -78,7 +79,7 @@ function sidebar(rpgs, found, section, userName) {
     <button class="menu ghost" aria-expanded="false">☰ Menu</button>
     <nav>${link('painel', 'Painel', '⌂')}
       ${SECTIONS.map((g) => `<h3>${g.group}</h3>${g.items.map((i) => link(...i)).join('')}`).join('')}
-      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}
+      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}${manager ? link('importar', 'Importar do Kanka', '⤓') : ''}
       <p class="muted">${esc(userName)}</p></nav></aside>`;
 }
 
@@ -102,8 +103,11 @@ export async function rpg(user, route, isCurrent, refresh) {
       <button id="copy">Copiar link</button><button id="rotate" class="ghost">Trocar link</button></div></section>` : ''}
     <section class="panel"><ul class="people">${members.map((m) => person(m, found, can, user)).join('')}</ul></section>
     <button id="end" class="danger">${can.owner ? 'Apagar RPG' : 'Sair do RPG'}</button>`;
-  } else if (section === 'mapa') {
-    body = `<h1>${findSection(section)[1]}</h1><section class="panel empty"><p>Esta área ainda está em construção.</p>
+  } else if (section === 'importar' && can.manager) {
+    page = importer({ found, can });
+    body = page.html;
+  } else if (section === 'mapa' || section === 'importar') {
+    body = `<h1>${findSection(section)?.[1] ?? 'Importar do Kanka'}</h1><section class="panel empty"><p>${section === 'mapa' ? 'Esta área ainda está em construção.' : 'Só o mestre e o adm podem importar.'}</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
   } else {
     page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can });
@@ -111,7 +115,7 @@ export async function rpg(user, route, isCurrent, refresh) {
     body = page.html;
   }
   const me = members.find((m) => m.user_id === user.id)?.profiles?.name ?? '';
-  app().innerHTML = `<div class="world-layout">${sidebar(rpgs, found, section, me)}<div class="content">${body}</div></div>`;
+  app().innerHTML = `<div class="world-layout">${sidebar(rpgs, found, section, me, can.manager)}<div class="content">${body}</div></div>`;
   page?.bind(app().querySelector('.content'), refresh);
 
   const menu = app().querySelector('.menu');
