@@ -54,12 +54,14 @@ const excerpt = (text) => {
 };
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id };
+  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id };
   const get = (key) => String(data[key] ?? '').trim();
   return SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
     const link = byId[links[key]];
-    const name = link ? link.name : get(`${key}_nome`);
-    const text = get(`${key}_${second}`) || (link ? excerpt(link.description) : '');
+    // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
+    const typed = !(key in links);
+    const name = typed ? get(`${key}_nome`) : link?.name ?? '';
+    const text = typed ? get(`${key}_${second}`) : excerpt(link?.description);
     return { key, label, side, name, text, ...(link ? { link } : {}) };
   }).filter((c) => c.name || c.text);
 }
@@ -70,4 +72,19 @@ export function balance(cards) {
   while (left.length - right.length > 1) right.push(left.pop());
   while (right.length - left.length > 1) left.push(right.pop());
   return [left, right];
+}
+
+const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Arma'], ['artes-marciais', 'Arte marcial'],
+  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC']];
+export const originLabel = (kind) => ORIGINS.find((o) => o[0] === kind)?.[1] ?? 'Sem origem';
+export function groupAbilities(abilities, entries) {
+  const groups = new Map();
+  for (const ability of abilities) {
+    const entry = entries.find((e) => e.id === ability.entry_id);
+    const key = entry?.id ?? '';
+    if (!groups.has(key)) groups.set(key, { kind: entry?.kind, label: originLabel(entry?.kind), entry, list: [] });
+    groups.get(key).list.push(ability);
+  }
+  const rank = (g) => { const i = ORIGINS.findIndex((o) => o[0] === g.kind); return i < 0 ? ORIGINS.length : i; };
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || (a.entry?.name ?? '').localeCompare(b.entry?.name ?? ''));
 }

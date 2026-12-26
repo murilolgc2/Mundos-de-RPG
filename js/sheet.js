@@ -38,27 +38,17 @@ export function sheetHtml(entry, picture, byId, href) {
     ${bag.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
 }
 
-export function editSheet(root, entry, races, clans, done) {
-  const data = entry.sheet ?? {};
-  const options = (list, chosen, empty) => [['', empty], ...list.map((e) => [e.id, e.name])]
-    .map(([v, t]) => `<option value="${v}" ${v === (chosen ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const input = (name, label, max = 80) => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(data[name])}"></label>`;
-  const area = (name, label, max, rows) => `<label>${label}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(data[name])}</textarea></label>`;
-  const linked = { raca: ['race_id', races, entry.race_id], raca2: ['raca2_id', races, data.raca2_id], cla: ['clan_id', clans, entry.clan_id] };
-  const group = ([key, label, , second = 'desc', secondLabel]) => {
-    const [field, list, chosen] = linked[key] ?? [];
-    return `<fieldset><legend>${label}</legend>
-      ${field ? `<label>Ficha ligada<select name="${field}">${options(list, chosen, 'Nenhuma (escrever o nome)')}</select></label>` : ''}
-      ${input(`${key}_nome`, 'Nome')}${second === 'desc' ? area(`${key}_desc`, 'Descrição', 800, 2) : input(`${key}_${second}`, secondLabel)}</fieldset>`;
-  };
+async function saveEntry(entry, changes) {
+  // updated_at impede sobrescrever o que outra pessoa salvou enquanto a janela estava aberta.
+  const { data, error } = await db.from('entries').update(changes).eq('id', entry.id).eq('updated_at', entry.updated_at).select('id');
+  if (!error && data.length) return true;
+  toast(error ? 'Não foi possível salvar a ficha.' : 'Outra pessoa alterou esta ficha. Feche e abra de novo.');
+  return false;
+}
+
+function openDialog(root, html, onSubmit) {
   const dialog = document.createElement('dialog');
-  dialog.innerHTML = `<form data-sheet-form><h2>Editar ficha</h2><p class="muted">Só aparece na ficha o que você preencher.</p>
-    ${input('titulo', 'Título')}
-    <label>Estado<select name="estado">${[['', 'Não mostrar'], ...Object.entries(STATES)].map(([v, t]) => `<option value="${v}" ${v === (data.estado ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    ${SHEET_CARDS.map(group).join('')}
-    <fieldset><legend>Números</legend>${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}</fieldset>
-    ${area('mochila', 'Mochila (um item por linha)', 4000, 6)}
-    <div class="row end"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`;
+  dialog.innerHTML = html;
   root.append(dialog);
   dialog.showModal();
   dialog.addEventListener('close', () => dialog.remove());
@@ -66,18 +56,58 @@ export function editSheet(root, entry, races, clans, done) {
   const el = dialog.querySelector('form');
   el.onsubmit = async (e) => {
     e.preventDefault();
-    const { race_id, clan_id, ...fields } = Object.fromEntries(new FormData(el));
-    const sheet = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     const save = el.querySelector('[data-save]');
     save.disabled = true;
-    // updated_at impede sobrescrever o que outra pessoa salvou enquanto a janela estava aberta.
-    const { data: rows, error } = await db.from('entries').update({ sheet, race_id: race_id || null, clan_id: clan_id || null })
-      .eq('id', entry.id).eq('updated_at', entry.updated_at).select('id');
-    if (error || !rows.length) {
-      save.disabled = false;
-      return toast(error ? 'Não foi possível salvar a ficha.' : 'Outra pessoa alterou esta ficha. Copie seu texto, feche e abra de novo.');
-    }
-    dialog.close();
-    done();
+    if (await onSubmit(el)) dialog.close(); else save.disabled = false;
   };
+}
+const ACTIONS = '<div class="row end"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
+
+export function chooseAbilities(root, entry, groups, done) {
+  const chosen = new Set(entry.sheet?.habilidades ?? []);
+  openDialog(root, `<form><h2>Escolher habilidades</h2><p class="muted">As habilidades de raça já entram sozinhas.</p>
+    ${groups.length ? groups.map((g) => `<fieldset><legend>${g.label}${g.entry ? `: ${esc(g.entry.name)}` : ''}</legend>
+      ${g.list.map((a) => `<label class="check"><input type="checkbox" name="h" value="${a.id}" ${chosen.has(a.id) ? 'checked' : ''}> ${esc(a.name)} <span class="tag ${a.type.toLowerCase()}">${a.type}</span></label>`).join('')}</fieldset>`).join('')
+    : '<p>Ainda não há habilidades para escolher. Cadastre em Magia, Armas, Artes marciais ou na aba Habilidades.</p>'}
+    ${ACTIONS}</form>`, async (el) => {
+    const habilidades = new FormData(el).getAll('h');
+    if (!await saveEntry(entry, { sheet: { ...entry.sheet, habilidades } })) return false;
+    done();
+    return true;
+  });
+}
+
+export function editSheet(root, entry, sources, done) {
+  const data = entry.sheet ?? {};
+  // Um vínculo que este usuário não enxerga (ficha oculta) continua selecionado, para não se perder ao salvar.
+  const options = (list, chosen) => [['', 'Nenhum'], ...list.map((e) => [e.id, e.name]), ...(chosen && !list.some((e) => e.id === chosen) ? [[chosen, 'Ficha oculta']] : [])]
+    .map(([v, t]) => `<option value="${esc(v)}" ${v === (chosen ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const input = (name, label, max = 80) => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(data[name])}"></label>`;
+  const area = (name, label, max, rows) => `<label>${label}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(data[name])}</textarea></label>`;
+  const linked = {
+    raca: ['race_id', 'racas', entry.race_id, 'Raças'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs'],
+    arma: ['arma_id', 'armas', data.arma_id, 'Armas'], pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'],
+  };
+  const group = ([key, label, , second = 'desc', secondLabel]) => {
+    if (linked[key]) {
+      const [field, kind, chosen, tab] = linked[key];
+      const list = sources.filter((e) => e.kind === kind);
+      return `<label>${label}<select name="${field}">${options(list, chosen)}</select>${list.length ? '' : `<small class="muted">Nada cadastrado em ${tab} ainda.</small>`}</label>`;
+    }
+    return `<fieldset><legend>${label}</legend>${input(`${key}_nome`, 'Nome')}${second === 'desc' ? area(`${key}_desc`, 'Descrição', 800, 2) : input(`${key}_${second}`, secondLabel)}</fieldset>`;
+  };
+  openDialog(root, `<form data-sheet-form><h2>Editar ficha</h2><p class="muted">Só aparece na ficha o que você preencher.</p>
+    ${input('titulo', 'Título')}
+    <label>Estado<select name="estado">${[['', 'Não mostrar'], ...Object.entries(STATES)].map(([v, t]) => `<option value="${v}" ${v === (data.estado ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${SHEET_CARDS.map(group).join('')}
+    <fieldset><legend>Números</legend>${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}</fieldset>
+    ${area('mochila', 'Mochila (um item por linha)', 4000, 6)}
+    ${ACTIONS}</form>`, async (el) => {
+    const { race_id, clan_id, ...fields } = Object.fromEntries(new FormData(el));
+    const sheet = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    if (data.habilidades?.length) sheet.habilidades = data.habilidades;
+    if (!await saveEntry(entry, { sheet, race_id: race_id || null, clan_id: clan_id || null })) return false;
+    done();
+    return true;
+  });
 }

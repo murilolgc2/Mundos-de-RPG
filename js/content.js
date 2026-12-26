@@ -1,12 +1,13 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich } from './lib.js';
-import { sheetHtml, editSheet } from './sheet.js';
+import { findSection, rich, groupAbilities, originLabel } from './lib.js';
+import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { upload, removeImages, urls } from './images.js';
 
 export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
 const PEOPLE = ['personagens', 'npcs'];
 let typeFilter = '';
+let originFilter = null;
 
 const picture = (url, name) => url ? `<img src="${esc(url)}" alt="" loading="lazy">` : `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
 
@@ -33,12 +34,22 @@ export async function content(ctx) {
   const canEditAbility = (a) => mine(a) || entries.some((e) => e.id === a.entry_id && mine(e));
   const link = (e) => `<a href="#/rpg/${found.id}/${e.kind}/${e.id}">${esc(e.name)}</a>`;
 
+  const grouped = (list, empty) => list.length ? groupAbilities(list, entries).map((g) =>
+    `<h3 class="origin">${g.label}${g.entry ? `: ${link(g.entry)}` : ''}</h3>${abilityList(g.list, url, canEditAbility)}`).join('') : `<p class="muted">${empty}</p>`;
+  const races = entry && section === 'personagens' ? [entry.race_id, entry.sheet?.raca2_id].filter(Boolean) : [];
+  const picked = new Set(entry?.sheet?.habilidades ?? []);
+  const automatic = (a) => a.entry_id === entry.id || races.includes(a.entry_id);
+
   let html;
   if (section === 'habilidades') {
-    const shown = abilities.filter((a) => !typeFilter || a.type === typeFilter);
+    const kinds = [...new Set(abilities.map((a) => entries.find((e) => e.id === a.entry_id)?.kind ?? ''))];
+    if (!kinds.includes(originFilter)) originFilter = null;
+    const shown = abilities.filter((a) => (!typeFilter || a.type === typeFilter)
+      && (originFilter === null || (entries.find((e) => e.id === a.entry_id)?.kind ?? '') === originFilter));
     html = `<div class="head"><h1>Habilidades</h1><button data-new-ability>+ Nova habilidade</button></div>
       <div class="row filters">${['', ...TYPES].map((t) => `<button class="ghost" data-filter="${t}" aria-pressed="${t === typeFilter}">${t || 'Todas'}</button>`).join('')}</div>
-      ${abilityList(shown, url, canEditAbility)}`;
+      <label class="filters">Origem<select data-origin><option value="*">Todas</option>${kinds.map((k) => `<option value="${k}" ${k === originFilter ? 'selected' : ''}>${originLabel(k)}</option>`).join('')}</select></label>
+      ${grouped(shown, 'Nenhuma habilidade ainda.')}`;
   } else if (item) {
     if (!entry) html = `<h1>Ficha não encontrada</h1><a href="${base}">Voltar para ${label}</a>`;
     else {
@@ -48,8 +59,9 @@ export async function content(ctx) {
       const player = section === 'personagens';
       const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : picture('', entry.name);
       const info = `${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>Clã:</em></strong> ${link(clan)}</p>` : ''}`;
-      const traits = `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${mine(entry) ? '<button data-new-ability>+ Adicionar</button>' : ''}</div>
-        ${abilityList(own, url, canEditAbility)}`;
+      const buttons = mine(entry) ? `<div class="row">${player ? '<button data-choose>Escolher habilidades</button>' : ''}<button data-new-ability>+ Adicionar</button></div>` : '';
+      const traits = `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
+        ${player ? grouped(abilities.filter((a) => automatic(a) || picked.has(a.id)), 'Nenhuma habilidade ainda.') : abilityList(own, url, canEditAbility)}`;
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${members.length ? `<p>${members.map(link).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
       html = `<div class="head"><a href="${base}">‹ ${label}</a>
           ${mine(entry) ? `<div class="row">${player ? '<button data-sheet-edit>Editar ficha</button>' : ''}<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button><button class="danger" data-delete>Apagar</button></div>` : ''}</div>
@@ -76,13 +88,17 @@ export async function content(ctx) {
         .map(([key, text, kind]) => [key, text, [['', 'Nenhum'], ...entries.filter((e) => e.kind === kind).map((e) => [e.id, e.name])]]) : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
+    // Na aba Habilidades dá para escolher a origem entre as fichas que o usuário pode editar.
+    const origins = (row) => [['', 'Sem origem'], ...entries.filter((e) => mine(e) || e.id === row?.entry_id).map((e) => [e.id, `${originLabel(e.kind)}: ${e.name}`])];
     const editAbility = (row) => form(root, refresh, {
       table: 'abilities', row, title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row,
       defaults: { rpg_id: found.id, entry_id: entry?.id ?? null }, owner,
-      selects: [['type', 'Tipo', TYPES.map((t) => [t, t])]], done: refresh,
+      selects: [['type', 'Tipo', TYPES.map((t) => [t, t])], ...(section === 'habilidades' ? [['entry_id', 'Origem', origins(row)]] : [])], done: refresh,
     });
-    const ofKind = (kind) => entries.filter((e) => e.kind === kind);
-    click('[data-sheet-edit]', () => editSheet(root, entry, ofKind('racas'), ofKind('clas'), refresh));
+    click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh));
+    click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => !automatic(a)), entries), refresh));
+    const origin = root.querySelector('[data-origin]');
+    if (origin) origin.onchange = () => { originFilter = origin.value === '*' ? null : origin.value; refresh(); };
     click('[data-new]', () => editEntry(null));
     click('[data-edit]', () => editEntry(entry));
     click('[data-new-ability]', () => editAbility(null));
@@ -105,7 +121,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
-      `<option value="${v}" ${v === (row?.[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
+      `<option value="${esc(v)}" ${v === (row?.[key] ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     <label>Descrição${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(row?.description)}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${owner ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}

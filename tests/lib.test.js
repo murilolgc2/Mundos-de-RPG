@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, inviteLink, escapeHtml, readDisplays, rich, sheetCards, balance } from '../js/lib.js';
+import { parseRoute, inviteLink, escapeHtml, readDisplays, rich, sheetCards, balance, groupAbilities } from '../js/lib.js';
 
 test('rotas', () => {
   assert.deepEqual(parseRoute(''), { view: 'home' });
@@ -28,10 +28,10 @@ test('displays inválidos são descartados', () => {
 test('texto da página: títulos, destaques e nada de HTML', () => {
   assert.equal(rich('Intro\n\n## Oni <b>\n**Idade:** 800'), '<p>Intro</p><h2>Oni &lt;b&gt;</h2><p><strong><em>Idade:</em></strong> 800</p>');
 });
-test('ficha: só aparece o que foi preenchido; raça e clã vêm da ficha ligada', () => {
-  const byId = { r1: { id: 'r1', name: 'Oni', description: '## Título\nSão **fortes**.' } };
-  const cards = sheetCards({ race_id: 'r1', clan_id: 'sumiu', sheet: { arma_nome: ' Arco ', pet_desc: '  ', afil_cargo: 'Capitã' } }, byId);
-  assert.deepEqual(cards.map((c) => [c.key, c.name, c.text, c.link?.id]), [['raca', 'Oni', 'São fortes.', 'r1'], ['afil', '', 'Capitã', undefined], ['arma', 'Arco', '', undefined]]);
+test('ficha: o que tem cadastro vem só da fonte; o resto é o que foi escrito', () => {
+  const byId = { r1: { id: 'r1', name: 'Oni', description: '## Título\nSão **fortes**.' }, a1: { id: 'a1', name: 'Arco', description: '' } };
+  const cards = sheetCards({ race_id: 'r1', clan_id: 'sumiu', sheet: { arma_id: 'a1', pet_nome: 'digitado', afil_cargo: 'Capitã', pet_desc: '  ' } }, byId);
+  assert.deepEqual(cards.map((c) => [c.key, c.name, c.text, c.link?.id]), [['raca', 'Oni', 'São fortes.', 'r1'], ['afil', '', 'Capitã', undefined], ['arma', 'Arco', '', 'a1']]);
   assert.deepEqual(sheetCards({}, {}), []);
 });
 test('ficha: os dois lados ficam com no máximo um de diferença', () => {
@@ -42,4 +42,9 @@ test('ficha: os dois lados ficam com no máximo um de diferença', () => {
     assert.ok(Math.abs(l.length - r.length) <= 1, sides);
   }
   assert.deepEqual(balance(make('LRLR')).map((side) => side.map((c) => c.i)), [[0, 2], [1, 3]]);
+});
+test('habilidades agrupadas pela origem, raça primeiro', () => {
+  const entries = [{ id: 'm', kind: 'magia', name: 'Fogo' }, { id: 'r', kind: 'racas', name: 'Oni' }];
+  const groups = groupAbilities([{ id: 1, entry_id: null }, { id: 2, entry_id: 'm' }, { id: 3, entry_id: 'r' }, { id: 4, entry_id: 'r' }, { id: 5, entry_id: 'sumiu' }], entries);
+  assert.deepEqual(groups.map((g) => [g.label, g.entry?.name, g.list.map((a) => a.id)]), [['Raça', 'Oni', [3, 4]], ['Magia', 'Fogo', [2]], ['Sem origem', undefined, [1, 5]]]);
 });

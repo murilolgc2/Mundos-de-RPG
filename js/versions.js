@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.6.0', date: '2026-12-25', title: 'Habilidades por origem', changes: [
+    'Habilidades agrupadas pela origem (raça, clã, magia, arma e outras).',
+    'No personagem, as habilidades de raça entram sozinhas e as demais são escolhidas numa lista.',
+    'Raça, clã, arma e pet da ficha são preenchidos a partir do cadastro.',
+  ] },
   { version: '0.5.0', date: '2026-12-25', title: 'Nova ficha de personagem', changes: [
     'Quadros de raça, profissão, classe, afiliação e outros em volta do personagem; só aparecem os preenchidos.',
     'Título e estado (vivo, morto ou desconhecido).',
