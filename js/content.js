@@ -3,7 +3,7 @@ import { esc, toast, must } from './ui.js';
 import { findSection, rich, groupAbilities, originLabel, TYPED } from './lib.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy } from './tree.js';
-import { SEXES, PEOPLE, leadership } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem } from './rules.js';
 import { vitalsHtml, editVitals, saveError } from './vitals.js';
 import { upload, removeImages, urls } from './images.js';
 
@@ -67,7 +67,7 @@ export async function content(ctx) {
       const members = entries.filter((e) => e.race_id === entry.id || e.clan_id === entry.id);
       const player = section === 'personagens';
       const art = url(entry.image_path) ? `<img src="${esc(url(entry.image_path))}" alt="${esc(entry.name)}">` : picture('', entry.name);
-      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>${originLabel('clas', clan)}:</em></strong> ${link(clan)}</p>` : ''}`;
+      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>` : ''}${race ? `<p><strong><em>Raça:</em></strong> ${link(race)}</p>` : ''}${clan ? `<p><strong><em>${originLabel('clas', clan)}:</em></strong> ${link(clan)}</p>` : ''}`;
       const buttons = mine(entry) ? `<div class="row">${player ? '<button data-choose>Escolher habilidades</button>' : ''}<button data-new-ability>+ Adicionar</button></div>` : '';
       const traits = `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
         ${player ? grouped(abilities.filter((a) => automatic(a) || picked.has(a.id)), 'Nenhuma habilidade ainda.') : abilityList(own, url, canEditAbility)}`;
@@ -96,11 +96,11 @@ export async function content(ctx) {
   function bind(root, refresh) {
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
-      table: 'entries', row, title: row ? 'Editar ficha' : `Criar em ${label}`,
+      table: 'entries', row, title: row ? 'Editar ficha' : `Criar em ${label}`, clanOf: (id) => byId[id],
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner,
       selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ['clan_id', 'Clã ou família', 'clas']]
         .map(([key, text, kind]) => [key, text, [['', 'Nenhum'], ...entries.filter((e) => e.kind === kind).map((e) => [e.id, e.name])]])
-        : typed ? [[typed[0], 'Tipo', typed[1]]] : [],
+        : typed ? [[typed[0], 'Tipo', typed[1]], ...(section === 'clas' ? [['succession', 'Sucessão', SYSTEMS]] : [])] : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
     // Na aba Habilidades dá para escolher a origem entre as fichas que o usuário pode editar.
@@ -133,21 +133,23 @@ export async function content(ctx) {
   return { html, bind };
 }
 
+// Dioica é o nome científico para a raça que tem os sexos masculino e feminino.
+const SEX_GROUPS = [['m,f', 'Dioica (Masculino e Feminino)'], ['h', 'Hermafrodita'], ['a', 'Assexual']];
 // O que a raça define para personagens e NPCs.
 function raceInfo(race) {
   const data = race.sheet ?? {};
   const age = data.imortal === '1' ? 'imortal por idade ∞' : data.idade_max ? `até ${esc(data.idade_max)} anos` : 'sem limite definido';
-  const sexes = SEXES.filter((s) => (data.sexos ?? []).includes(s[0])).map((s) => s[1]).join(', ');
+  const sexes = SEX_GROUPS.filter(([v]) => v.split(',').some((s) => (data.sexos ?? []).includes(s))).map((g) => g[1]).join(', ');
   return `<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>`;
 }
 const raceFields = (data = {}) => `<fieldset><legend>Regras da raça</legend>
   <label>Idade máxima (em anos)<input name="idade_max" type="number" min="1" step="1" value="${esc(data.idade_max)}"></label>
   <label class="check"><input type="checkbox" name="imortal" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
-  ${SEXES.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${(data.sexos ?? []).includes(v) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
+  ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
 
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, done }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, done, clanOf }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -182,8 +184,10 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     if (owner) values.hidden = el.elements.hidden.checked;
     if (table === 'entries' && defaults.kind === 'racas') {
       values.sheet = { ...row?.sheet, idade_max: el.elements.idade_max.value, imortal: el.elements.imortal.checked ? '1' : '',
-        sexos: [...el.querySelectorAll('[name=sexos]:checked')].map((c) => c.value) };
+        sexos: [...el.querySelectorAll('[name=sexos]:checked')].flatMap((c) => c.value.split(',')) };
     }
+    const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';
+    if (problem) return toast(problem);
     const save = el.querySelector('[data-save]');
     save.disabled = true;
     let sent;

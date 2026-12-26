@@ -8,7 +8,7 @@ export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [
   : DOWN.includes(r.role) ? [{ parent: r.person_id, child: r.relative_id, adopted: r.adopted }] : []);
 
 function gender(rows, id, sexes) {
-  if (sexes[id]) return { m: 0, f: 1 }[sexes[id]] ?? 2;
+  if (sexes[id]) return sexes[id] === 'f' ? 1 : 0;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
   if (roles.some((role) => ['pai', 'filho', 'primo'].includes(role))) return 0;
   return roles.some((role) => ['mae', 'filha', 'prima'].includes(role)) ? 1 : 2;

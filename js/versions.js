@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.10.0', date: '2026-12-26', title: 'Sistemas de sucessão', changes: [
+    'Clãs e famílias podem ser Patriarcado, Matriarcado ou Realeza.',
+    'Hermafroditas e assexuais são tratados no masculino.',
+    'Na raça, masculino e feminino agora se chamam Dioica.',
+  ] },
   { version: '0.9.0', date: '2026-12-26', title: 'Idade, sexo e liderança', changes: [
     'Cada raça define idade máxima, imortalidade e sexos.',
     'Personagens e NPCs mostram idade e sexo ao lado do estado.',

@@ -1,7 +1,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
-import { SEXES, raceRules, ageText } from './rules.js';
+import { SEXES, raceRules, ageText, leaderProblem } from './rules.js';
 
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const sexLabel = (v) => SEXES.find((s) => s[0] === v)?.[1];
@@ -47,7 +47,8 @@ export function bindVitals(form, entry, byId) {
     const immortal = form.elements.imortal?.checked;
     if (form.elements.idade.validity.badInput || (age && (Number(age) < 0 || !Number.isInteger(Number(age))))) return 'A idade precisa ser um número inteiro.';
     if (age && max && !immortal && Number(age) > max) return `A idade passa do máximo da raça (${max} anos).`;
-    return '';
+    const clan = byId[form.elements.clan_id ? form.elements.clan_id.value : entry.clan_id];
+    return leaderProblem({ lideranca: form.elements.lideranca.value, sexo: form.elements.sexo.value, estado: form.elements.estado.value }, clan);
   };
 }
 
