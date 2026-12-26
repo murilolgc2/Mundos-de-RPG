@@ -1,5 +1,12 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.12.0', date: '2026-12-26', title: 'Afiliações, histórias e linha do tempo', changes: [
+    'Aba Afiliações, ligada à ficha de personagens e NPCs.',
+    'Aba História com livros, e Origem, Passado e Trajetória na ficha do personagem.',
+    'Digite { num texto para mencionar o que está cadastrado.',
+    'Linha do tempo com marco divisor e momento atual do mundo.',
+    'Símbolo da família ou do clã atrás dos membros na árvore.',
+  ] },
   { version: '0.11.0', date: '2026-12-26', title: 'Cargos, casais e linhagem de raças', changes: [
     'O mestre define Jogador, Auxiliar ou Adm em Participantes. Jogadores criam só o próprio personagem.',
     'Árvore com irmãos ligados, esposo, esposa, ex e amante.',

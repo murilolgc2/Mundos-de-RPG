@@ -5,6 +5,7 @@ import { permissions } from './rules.js';
 import { VERSIONS } from './versions.js';
 import { content } from './content.js';
 import { dashboard } from './dashboard.js';
+import { timeline } from './timeline.js';
 import { removeImages } from './images.js';
 
 export function login() {
@@ -23,7 +24,7 @@ export function login() {
 const cover = (id) => `c${[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 4}`;
 
 export async function home(user, isCurrent) {
-  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard').order('created_at'));
+  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard,calendar').order('created_at'));
   if (!isCurrent()) return;
   // Atualização em tempo real não pode fechar a janela de criação nem apagar o que foi digitado.
   if (app().querySelector('dialog[open]')) return;
@@ -83,7 +84,7 @@ function sidebar(rpgs, found, section, userName) {
 
 export async function rpg(user, route, isCurrent, refresh) {
   const { id, section, item } = route;
-  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard').order('created_at'));
+  const rpgs = await must(db.from('rpgs').select('id,name,description,owner_id,dashboard,calendar').order('created_at'));
   if (!isCurrent()) return;
   const found = rpgs.find((r) => r.id === id);
   if (!found) { toast('Você não tem acesso a esse RPG.'); location.hash = '#/'; return; }
@@ -101,11 +102,11 @@ export async function rpg(user, route, isCurrent, refresh) {
       <button id="copy">Copiar link</button><button id="rotate" class="ghost">Trocar link</button></div></section>` : ''}
     <section class="panel"><ul class="people">${members.map((m) => person(m, found, can, user)).join('')}</ul></section>
     <button id="end" class="danger">${can.owner ? 'Apagar RPG' : 'Sair do RPG'}</button>`;
-  } else if (['mapa', 'linha-do-tempo'].includes(section)) {
+  } else if (section === 'mapa') {
     body = `<h1>${findSection(section)[1]}</h1><section class="panel empty"><p>Esta área ainda está em construção.</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
   } else {
-    page = await (section === 'painel' ? dashboard : content)({ found, section, item, can });
+    page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can });
     if (!isCurrent()) return;
     body = page.html;
   }

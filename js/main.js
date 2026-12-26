@@ -4,6 +4,8 @@ import { toast, app } from './ui.js';
 import * as views from './views.js';
 import { stop } from './dashboard.js';
 import { VERSIONS } from './versions.js';
+import { watchMentions } from './mention.js';
+watchMentions();
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -71,6 +73,7 @@ function listen() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'abilities' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'relations' }, changed)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, changed)
     .subscribe();
 }
 

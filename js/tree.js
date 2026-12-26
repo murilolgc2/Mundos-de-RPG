@@ -17,6 +17,11 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), known, byId);
   const current = () => members.includes(focused.get(page)) || known.some((r) => [r.person_id, r.relative_id].includes(focused.get(page))) ? focused.get(page) : members[0];
 
+  // Símbolo da família ou do clã, como marca-d'água atrás de quem faz parte.
+  const mark = (clan) => !clan ? '' : url(clan.image_path)
+    ? `<span class="mark" aria-hidden="true" title="${esc(clan.name)}"><img src="${esc(url(clan.image_path))}" alt=""></span>`
+    : `<span class="mark" aria-hidden="true">⚜</span>`;
+
   function html() {
     const focus = current();
     const head = `<div class="head"><h2>Árvore genealógica</h2>${editable ? '<button data-family>Editar parentes</button>' : ''}</div>`;
@@ -29,7 +34,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     return `<section class="paper genealogy">${head}
       <label>Ver a partir de<select data-view>${ids.map((id) => `<option value="${id}" ${id === focus ? 'selected' : ''}>${esc(byId[id].name)}</option>`).join('')}</select></label>
       <div class="tree"><div class="tree-inner"><svg aria-hidden="true"></svg>${levels.map((level) => `<div class="level">${level.map((id) => `
-        <div class="kin${id === focus ? ' focus' : ''}${members.includes(id) ? ' member' : ''}" data-node="${id}">
+        <div class="kin${id === focus ? ' focus' : ''}${members.includes(id) ? ' member' : ''}" data-node="${id}">${mark(byId[byId[id].clan_id])}
           <button type="button" data-focus="${id}">${url(byId[id].image_path) ? `<img src="${esc(url(byId[id].image_path))}" alt="">` : initial(byId[id].name)}
           <strong>${esc(byId[id].name)}${byId[id].sheet?.estado === 'morto' ? ' †' : ''}</strong>${titles[id] ? `<em>${titles[id]}</em>` : ''}<small>${id === focus ? 'Em foco' : labels[id] ?? 'Sem parentesco direto'}</small></button>
           <a href="${href(byId[id])}">Abrir ficha</a></div>`).join('')}</div>`).join('')}</div></div>

@@ -1,7 +1,7 @@
 export const SECTIONS = [
-  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
+  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
   { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['habilidades', 'Habilidades', '★']] },
-  { group: 'Tempo', items: [['linha-do-tempo', 'Linha do tempo', '⏳']] },
+  { group: 'Tempo', items: [['historias', 'História', '📖'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
 export const findSection = (slug) => SECTIONS.flatMap((g) => g.items).find((i) => i[0] === slug);
 
@@ -64,15 +64,17 @@ export const clanType = (entry) => entry.clan_type || 'cla';
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id,
+  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
     armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
   return SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
     const link = byId[links[key]];
     // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
-    const typed = !(key in links);
+    // A afiliação tem cadastro, mas o cargo é da ficha; o que foi digitado antes continua valendo.
+    const typed = !(key in links) || (key === 'afil' && !data.afil_id);
     const name = typed ? get(`${key}_nome`) : link?.name ?? '';
-    const text = excerpt(typed ? get(`${key}_${second}`) : link?.description);
+    const role = key === 'afil' && !typed && get('afil_cargo');
+    const text = role ? `Cargo: ${role}` : excerpt(typed ? get(`${key}_${second}`) : link?.description);
     return { key, label: key === 'cla' && link && clanType(link) === 'familia' ? 'Família' : label, side, name, text, ...(link ? { link } : {}) };
   }).filter((c) => c.name || c.text);
 }
@@ -86,7 +88,7 @@ export function balance(cards) {
 }
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
-  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC']];
+  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro']];
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
   return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';

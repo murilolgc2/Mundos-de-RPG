@@ -2,6 +2,7 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { SECTIONS, findSection, readDisplays, THEMES } from './lib.js';
 import { urls } from './images.js';
+import { buildTargets, plain } from './mention.js';
 
 let timers = [];
 export function stop() { timers.forEach(clearInterval); timers = []; }
@@ -25,6 +26,7 @@ export async function dashboard({ found, can }) {
       .map((e) => ({ ...e, href: `#/rpg/${found.id}/${e.kind}/${e.id}` }));
   const url = await urls([...visible, ...abilities].map((r) => r.image_path));
 
+  const targets = buildTargets(entries, abilities, found.id, url);
   const html = `<header class="banner c-title"><h1>${esc(found.name)}</h1><p>${esc(found.description)}</p></header>
     ${can.manager ? '<div class="row end"><button class="quiet" data-setup>Personalizar painel</button></div>' : ''}
     <div class="displays">${displays.map((d, i) => `<section class="display t-${d.theme}" data-display="${i}">
@@ -48,7 +50,7 @@ export async function dashboard({ found, can }) {
         const it = list[i];
         stage.innerHTML = `<a class="slide" href="${it.href}">
           <div class="art">${url(it.image_path) ? `<img src="${esc(url(it.image_path))}" alt="">` : `<span class="initial">${esc([...it.name][0])}</span>`}</div>
-          <strong>${esc(it.name)}</strong><p>${esc(it.description)}</p></a>`;
+          <strong>${esc(it.name)}</strong><p>${esc(plain(it.description, targets))}</p></a>`;
         controls.querySelector('span').textContent = `${i + 1} de ${list.length}`;
       };
       const go = (step) => { i = (i + step + list.length) % list.length; show(); };

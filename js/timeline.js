@@ -1,0 +1,83 @@
+// Linha do tempo de baixo para cima: o começo fica no fim da página e o momento atual, no início.
+import { db } from './supabase.js';
+import { esc, toast, must } from './ui.js';
+import { openDialog } from './dialog.js';
+import { urls } from './images.js';
+import { readCalendar, dateText, period, layout } from './dates.js';
+import { buildTargets, attach, encode, decode, linkify } from './mention.js';
+import { dateFields, takeDate, CATEGORIES } from './stories.js';
+
+export async function timeline({ found, can }) {
+  const [entries, abilities, stories] = await Promise.all(['entries', 'abilities', 'stories']
+    .map((t) => must(db.from(t).select('*').eq('rpg_id', found.id))));
+  const url = await urls([...entries, ...abilities].map((r) => r.image_path));
+  const targets = buildTargets(entries, abilities, found.id, url);
+  const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
+  const calendar = readCalendar(found.calendar);
+  const known = stories.filter((s) => byId[s.entry_id]);
+  const { points, items, lanes } = layout(known);
+  const colors = 5;
+  const now = calendar.hoje ? dateText(calendar.hoje, calendar) : '';
+
+  const card = ({ story }, i) => {
+    const entry = byId[story.entry_id];
+    const category = CATEGORIES.find((c) => c[0] === story.category)?.[1];
+    return `<a class="event k${i % colors}" href="#/rpg/${found.id}/${entry.kind}/${entry.id}"><strong>${esc(story.title)}${story.hidden ? ' 🔒' : ''}</strong>
+      <span>${esc(period(story, calendar))}</span><small>${category ? `${category} de ` : ''}${esc(entry.name)}</small></a>`;
+  };
+  // O marco fica entre a contagem positiva (em cima) e a negativa (embaixo).
+  let split = -1;
+  if (calendar.divisor) { split = points.findIndex((p) => p.ano < 0); if (split < 0) split = points.length; }
+  const rowOf = (i) => i + 1 + (split >= 0 && i >= split ? 1 : 0);
+  const cells = points.map((p, i) => `<div class="date" style="grid-area:${rowOf(i)}/1">${esc(dateText(p, calendar))}</div>
+    <div class="events" style="grid-area:${rowOf(i)}/${lanes + 2}">${items.map((it, n) => it.top === i ? card(it, n) : '').join('')}</div>`).join('');
+  const bars = items.map((it, n) => `<span class="bar k${n % colors}${it.top === it.bottom && it.story.end_year === null ? ' dot' : ''}" title="${esc(it.story.title)}"
+    style="grid-column:${it.lane + 2};grid-row:${rowOf(it.top)}/${rowOf(it.bottom) + 1}"></span>`).join('');
+  const divider = split >= 0 ? `<div class="divider" style="grid-row:${split + 1};grid-column:1/-1"><strong>${esc(calendar.depois)} ↑ &nbsp; ↓ ${esc(calendar.antes)}</strong>
+    <div>${linkify(esc(calendar.marco), targets) || 'Marco divisor'}</div></div>` : '';
+
+  const html = `<div class="head"><h1>Linha do tempo</h1>${now ? `<p class="now">Hoje no mundo: <strong>${esc(now)}</strong></p>` : ''}
+      ${can.manager ? '<button class="quiet" data-calendar>Calendário e data atual</button>' : ''}</div>
+    <section class="paper">${now ? `<p class="now end">▲ Momento atual: <strong>${esc(now)}</strong></p>` : ''}
+      ${points.length ? `<div class="timeline" style="grid-template-columns:auto repeat(${lanes},14px) minmax(0,1fr)">${cells}${bars}${divider}</div><p class="muted">Início</p>`
+      : '<p>Nenhuma história com data ainda. Escreva uma na aba História ou na ficha de um personagem.</p>'}</section>`;
+
+  function bind(root, refresh) {
+    const button = root.querySelector('[data-calendar]');
+    if (button) button.onclick = () => editCalendar(root, found, calendar, targets, refresh);
+  }
+  return { html, bind };
+}
+
+function editCalendar(root, found, calendar, targets, done) {
+  const word = (name, label) => `<label>${label}<input name="${name}" maxlength="12" value="${esc(calendar[name])}"></label>`;
+  // Os campos de data mostram as duas marcações sempre que o marco estiver ligado no formulário.
+  const dialog = openDialog(root, `<form><h2>Calendário e data atual</h2>
+    <label class="check"><input type="checkbox" name="divisor" ${calendar.divisor ? 'checked' : ''}> Há um marco que divide a contagem (como A.C e D.C)</label>
+    <div data-split>${word('antes', 'Marcação antes do marco')}${word('depois', 'Marcação depois do marco')}
+      <label>O que marca a divisão <small class="muted">Um evento, uma pessoa ou algo; digite { para mencionar.</small><textarea name="marco" rows="2" maxlength="500">${esc(decode(calendar.marco, targets))}</textarea></label></div>
+    ${dateFields('hoje', 'Momento atual do mundo', calendar.hoje, { ...calendar, divisor: true }, { day: true })}
+    <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
+    const divisor = el.elements.divisor.checked;
+    const next = { divisor, antes: el.elements.antes.value.trim(), depois: el.elements.depois.value.trim(), marco: encode(el.elements.marco.value.trim(), targets) };
+    if (el.elements.hoje_mes.value || el.elements.hoje_ano.value) {
+      const date = takeDate(el, 'hoje', { divisor });
+      if (!date) { toast('No momento atual, preencha mês (1 a 12) e ano.'); return false; }
+      const dia = Number(el.elements.hoje_dia.value);
+      next.hoje = { ...(dia ? { dia } : {}), ...date };
+    }
+    const { data, error } = await db.from('rpgs').update({ calendar: next }).eq('id', found.id).select('id');
+    if (error || !data.length) { toast('Não foi possível salvar o calendário.'); return false; }
+    done();
+    return true;
+  });
+  const form = dialog.querySelector('form');
+  const sync = () => {
+    const on = form.elements.divisor.checked;
+    dialog.querySelector('[data-split]').hidden = !on;
+    form.elements.hoje_era.closest('label').hidden = !on;
+  };
+  form.elements.divisor.onchange = sync;
+  sync();
+  attach(form.elements.marco, targets);
+}
