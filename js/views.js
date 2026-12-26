@@ -1,6 +1,7 @@
 import { db } from './supabase.js';
 import { app, esc, toast, must } from './ui.js';
 import { inviteLink, SECTIONS, findSection } from './lib.js';
+import { permissions } from './rules.js';
 import { VERSIONS } from './versions.js';
 import { content } from './content.js';
 import { dashboard } from './dashboard.js';
@@ -28,7 +29,7 @@ export async function home(user, isCurrent) {
   if (app().querySelector('dialog[open]')) return;
   app().innerHTML = `<div class="head"><h1>Seus mundos</h1><button id="open-new" class="quiet">+ Novo RPG</button></div>
     ${rpgs.length ? `<div class="shelf">${rpgs.map((r) => `<a class="world ${cover(r.id)}" href="#/rpg/${r.id}">
-        <strong>${esc(r.name)}</strong><span>${r.owner_id === user.id ? 'Você é o dono' : 'Você é jogador'}</span></a>`).join('')}</div>`
+        <strong>${esc(r.name)}</strong><span>${r.owner_id === user.id ? 'Você é o mestre' : 'Você participa'}</span></a>`).join('')}</div>`
       : '<p class="muted">Você ainda não participa de nenhum mundo. Abra um link de convite ou use “Novo RPG”.</p>'}
     <dialog id="new-dialog"><form id="new"><h2>Criar um RPG</h2>
       <label>Nome<input name="name" required maxlength="80"></label>
@@ -51,6 +52,23 @@ export async function home(user, isCurrent) {
   };
 }
 
+const ROLE_NAMES = { jogador: 'Jogador', auxiliar: 'Auxiliar', adm: 'Adm' };
+const AUX_SECTIONS = [...SECTIONS.flatMap((g) => g.items).filter(([s]) => !['mapa', 'linha-do-tempo'].includes(s))];
+
+// Uma pessoa na lista: só o mestre escolhe cargo, abas do Auxiliar e visão do Adm.
+function person(m, found, can, user) {
+  const master = m.user_id === found.owner_id;
+  const role = m.role ?? 'jogador';
+  const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${t}</option>`).join('');
+  const removable = m.user_id !== user.id && !master && (can.owner || (can.manager && role !== 'adm'));
+  const controls = can.owner && !master ? `<div class="roles">
+      <label>Cargo<select data-role>${options(Object.entries(ROLE_NAMES), role)}</select></label>
+      ${role === 'adm' ? `<label>Visão<select data-view>${options([['jogador', 'De jogador'], ['mestre', 'De mestre (vê o oculto)']], m.gm_view ? 'mestre' : 'jogador')}</select></label>` : ''}
+      ${role === 'auxiliar' ? `<fieldset><legend>O Auxiliar pode criar e editar</legend>${AUX_SECTIONS.map(([s, t]) => `<label class="check"><input type="checkbox" data-section value="${s}" ${(m.sections ?? []).includes(s) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>` : ''}</div>` : '';
+  return `<li data-member="${m.user_id}"><span>${esc(m.profiles?.name)}</span><em class="muted">${master ? 'Mestre' : ROLE_NAMES[role]}</em>
+    ${removable ? `<button class="danger" data-remove="${m.user_id}">Remover</button>` : ''}${controls}</li>`;
+}
+
 function sidebar(rpgs, found, section, userName) {
   const link = (slug, label, icon) => `<a href="#/rpg/${found.id}${slug === 'painel' ? '' : `/${slug}`}" ${slug === section ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`;
   return `<aside class="side">
@@ -69,27 +87,25 @@ export async function rpg(user, route, isCurrent, refresh) {
   if (!isCurrent()) return;
   const found = rpgs.find((r) => r.id === id);
   if (!found) { toast('Você não tem acesso a esse RPG.'); location.hash = '#/'; return; }
-  const owner = found.owner_id === user.id;
-  const members = await must(db.from('rpg_members').select('user_id, profiles(name)').eq('rpg_id', id).order('joined_at'));
-  const invite = owner && section === 'participantes' ? await must(db.from('rpg_invites').select('code').eq('rpg_id', id).single()) : null;
+  const members = await must(db.from('rpg_members').select('user_id, role, sections, gm_view, profiles(name)').eq('rpg_id', id).order('joined_at'));
+  const can = permissions(user.id, found, members.find((m) => m.user_id === user.id));
+  const invite = can.manager && section === 'participantes' ? await must(db.from('rpg_invites').select('code').eq('rpg_id', id).single()) : null;
   if (!isCurrent()) return;
 
   let body;
   let page;
   if (section === 'participantes') {
     body = `<h1>Participantes</h1>
-    ${owner ? `<section class="panel"><h2>Convite</h2><p>Quem abrir este link e entrar vira jogador deste RPG.</p>
+    ${can.manager ? `<section class="panel"><h2>Convite</h2><p>Quem abrir este link e entrar vira jogador deste RPG.</p>
       <div class="row"><input id="link" readonly aria-label="Link de convite" value="${esc(inviteLink(location, invite.code))}">
       <button id="copy">Copiar link</button><button id="rotate" class="ghost">Trocar link</button></div></section>` : ''}
-    <section class="panel"><ul class="people">${members.map((m) => `<li>
-      <span>${esc(m.profiles?.name)}</span><em class="muted">${m.user_id === found.owner_id ? 'Dono' : 'Jogador'}</em>
-      ${owner && m.user_id !== user.id ? `<button class="danger" data-remove="${m.user_id}">Remover</button>` : ''}</li>`).join('')}</ul></section>
-    <button id="end" class="danger">${owner ? 'Apagar RPG' : 'Sair do RPG'}</button>`;
+    <section class="panel"><ul class="people">${members.map((m) => person(m, found, can, user)).join('')}</ul></section>
+    <button id="end" class="danger">${can.owner ? 'Apagar RPG' : 'Sair do RPG'}</button>`;
   } else if (['mapa', 'linha-do-tempo'].includes(section)) {
     body = `<h1>${findSection(section)[1]}</h1><section class="panel empty"><p>Esta área ainda está em construção.</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
   } else {
-    page = await (section === 'painel' ? dashboard : content)({ found, section, item, user });
+    page = await (section === 'painel' ? dashboard : content)({ found, section, item, can });
     if (!isCurrent()) return;
     body = page.html;
   }
@@ -116,13 +132,24 @@ export async function rpg(user, route, isCurrent, refresh) {
     await must(db.from('rpg_members').delete().eq('rpg_id', id).eq('user_id', el.dataset.remove));
     toast('Participante removido'); await refresh();
   });
+  app().querySelectorAll('[data-member]').forEach((row) => {
+    const role = row.querySelector('[data-role]');
+    const save = async () => {
+      const changes = { role: role.value, sections: [...row.querySelectorAll('[data-section]:checked')].map((c) => c.value),
+        gm_view: row.querySelector('[data-view]')?.value === 'mestre' };
+      const { data, error } = await db.from('rpg_members').update(changes).eq('rpg_id', id).eq('user_id', row.dataset.member).select('user_id');
+      toast(error || !data.length ? 'Não foi possível salvar o cargo.' : 'Cargo salvo');
+      await refresh();
+    };
+    row.querySelectorAll('select, input').forEach((el) => { el.onchange = save; });
+  });
   on('#end', async () => {
-    if (!confirm(owner ? `Apagar "${found.name}" para todos? Não dá para desfazer.` : 'Sair deste RPG?')) return;
-    if (owner) {
+    if (!confirm(can.owner ? `Apagar "${found.name}" para todos? Não dá para desfazer.` : 'Sair deste RPG?')) return;
+    if (can.owner) {
       const rows = await Promise.all(['entries', 'abilities'].map((t) => must(db.from(t).select('image_path').eq('rpg_id', id))));
       await removeImages(rows.flat().map((r) => r.image_path));
     }
-    await must(owner ? db.from('rpgs').delete().eq('id', id)
+    await must(can.owner ? db.from('rpgs').delete().eq('id', id)
       : db.from('rpg_members').delete().eq('rpg_id', id).eq('user_id', user.id));
     location.hash = '#/';
   });

@@ -1,11 +1,11 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
-import { ROLES, kinship, generations, parentEdges, reach } from './family.js';
+import { ROLES, COUPLE, kinship, generations, parentEdges, reach } from './family.js';
 import { openDialog } from './dialog.js';
 import { leadership, PEOPLE } from './rules.js';
 
 const focused = new Map(); // de quem a árvore está sendo vista, por página
-const ORDER = ['Pai', 'Mãe', 'Filh', 'Irm', 'Avô', 'Avó', 'Neta', 'Neto', 'Bis', 'Tata', 'Tio', 'Tia', 'Sobrinh', 'Prim'];
+const ORDER = ['Espos', 'Cônj', 'Ex-', 'Amante', 'Pai', 'Mãe', 'Filh', 'Irm', 'Avô', 'Avó', 'Neta', 'Neto', 'Bis', 'Tata', 'Tio', 'Tia', 'Sobrinh', 'Prim'];
 const rank = (label) => { const i = ORDER.findIndex((o) => label.startsWith(o)); return i < 0 ? ORDER.length : i; };
 const sexesOf = (entries) => Object.fromEntries(entries.map((e) => [e.id, e.sheet?.sexo]));
 const initial = (name) => `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
@@ -21,7 +21,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     const focus = current();
     const head = `<div class="head"><h2>Árvore genealógica</h2>${editable ? '<button data-family>Editar parentes</button>' : ''}</div>`;
     if (!focus) return `<section class="paper genealogy">${head}<p>Ninguém nesta família ainda. Escolha este clã ou família na ficha de um personagem ou NPC.</p></section>`;
-    const levels = generations(known, members);
+    const levels = generations(known, members, Object.fromEntries(entries.map((e) => [e.id, e.sheet?.idade])));
     const ids = levels.flat();
     if (ids.length < 2) return `<section class="paper genealogy">${head}<p>Nenhum parente cadastrado ainda.</p></section>`;
     const relatives = ids.map((id) => [id, kinship(known, focus, id, sexes)]).filter(([, label]) => label).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1]));
@@ -33,7 +33,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
           <button type="button" data-focus="${id}">${url(byId[id].image_path) ? `<img src="${esc(url(byId[id].image_path))}" alt="">` : initial(byId[id].name)}
           <strong>${esc(byId[id].name)}${byId[id].sheet?.estado === 'morto' ? ' †' : ''}</strong>${titles[id] ? `<em>${titles[id]}</em>` : ''}<small>${id === focus ? 'Em foco' : labels[id] ?? 'Sem parentesco direto'}</small></button>
           <a href="${href(byId[id])}">Abrir ficha</a></div>`).join('')}</div>`).join('')}</div></div>
-      <p class="muted">Linha cheia: filiação. Tracejada: adoção. Pontilhada: primos informados à mão.</p>
+      <p class="muted legend"><span class="l-child">Filhos e irmãos</span><span class="l-adopted">Adoção</span><span class="l-wed">Casal</span><span class="l-ex">Ex-casal</span><span class="l-lover">Amante</span><span class="l-cousin">Primos informados</span></p>
       <h3 class="origin">Parentes de ${esc(byId[focus].name)}</h3>
       ${relatives.length ? `<ul class="relatives">${relatives.map(([id, label]) => `<li><strong>${label}</strong> <a href="${href(byId[id])}">${esc(byId[id].name)}</a>${titles[id] ? ` <span class="tag">${titles[id]}</span>` : ''}</li>`).join('')}</ul>` : '<p>Nenhum parentesco conhecido.</p>'}</section>`;
   }
@@ -42,16 +42,39 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     const inner = section.querySelector('.tree-inner');
     if (!inner) return;
     const at = (id) => inner.querySelector(`[data-node="${id}"]`);
-    const paths = parentEdges(known).map((e) => {
-      const p = at(e.parent); const c = at(e.child);
-      if (!p || !c) return '';
-      const x1 = p.offsetLeft + p.offsetWidth / 2; const y1 = p.offsetTop + p.offsetHeight;
-      const x2 = c.offsetLeft + c.offsetWidth / 2; const y2 = c.offsetTop;
-      return `<path ${e.adopted ? 'stroke-dasharray="7 5"' : ''} d="M${x1} ${y1}V${y2 - 16}H${x2}V${y2}"/>`;
-    }).concat(known.filter((r) => r.degree).map((r) => {
-      const a = at(r.person_id); const b = at(r.relative_id);
+    const box = (id) => {
+      const el = at(id);
+      return el && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth, x: el.offsetLeft + el.offsetWidth / 2, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight, y: el.offsetTop + el.offsetHeight / 2 };
+    };
+    // Irmãos saem de uma barra só, ligada aos pais, como nas árvores de família.
+    const families = new Map();
+    const edges = parentEdges(known).filter((e) => at(e.parent) && at(e.child));
+    for (const child of new Set(edges.map((e) => e.child))) {
+      const parents = [...new Set(edges.filter((e) => e.child === child).map((e) => e.parent))].sort();
+      const key = parents.join();
+      if (!families.has(key)) families.set(key, { parents, children: [] });
+      families.get(key).children.push({ id: child, adopted: edges.some((e) => e.child === child && e.adopted) });
+    }
+    const paths = [...families.values()].map(({ parents, children }, n) => {
+      const ps = parents.map(box);
+      const kids = children.map((c) => ({ ...box(c.id), adopted: c.adopted }));
+      const join = Math.max(...ps.map((p) => p.bottom)) + 12;
+      const bar = Math.min(...kids.map((k) => k.top)) - 14 - (n % 3) * 5;
+      const xs = ps.map((p) => p.x);
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const reachX = [mid, ...kids.map((k) => k.x)];
+      return ps.map((p) => `<path d="M${p.x} ${p.bottom}V${join}H${mid}"/>`).join('')
+        + `<path d="M${mid} ${join}V${bar}M${Math.min(...reachX)} ${bar}H${Math.max(...reachX)}"/>`
+        + kids.map((k) => `<path ${k.adopted ? 'stroke-dasharray="7 5"' : ''} d="M${k.x} ${bar}V${k.top}"/>`).join('');
+    }).concat(known.filter((r) => COUPLE.includes(r.role) || r.degree).map((r) => {
+      let a = box(r.person_id); let b = box(r.relative_id);
       if (!a || !b) return '';
-      return `<path stroke-dasharray="2 6" d="M${a.offsetLeft + a.offsetWidth / 2} ${a.offsetTop}Q${(a.offsetLeft + b.offsetLeft + a.offsetWidth) / 2} ${Math.min(a.offsetTop, b.offsetTop) - 30} ${b.offsetLeft + b.offsetWidth / 2} ${b.offsetTop}"/>`;
+      if (a.l > b.l) [a, b] = [b, a];
+      const css = r.degree ? 'cousin' : r.role === 'amante' ? 'lover' : r.role.startsWith('ex_') ? 'ex' : 'wed';
+      // Vizinhos ligam de lado a lado; os distantes, por um arco em cima.
+      const near = Math.abs(a.top - b.top) < 1 && b.l - a.r < 40;
+      return near ? `<path class="${css}" d="M${a.r} ${a.y}H${b.l}"/>`
+        : `<path class="${css}" d="M${a.x} ${a.top}Q${(a.x + b.x) / 2} ${Math.min(a.top, b.top) - 34} ${b.x} ${b.top}"/>`;
     }));
     const svg = inner.querySelector('svg');
     svg.setAttribute('width', inner.scrollWidth);
@@ -96,10 +119,11 @@ function editFamily(root, entry, entries, known, refresh) {
     <div class="row end actions"><button type="button" class="ghost" data-cancel>Fechar</button><button data-save>Adicionar</button></div></form>`, async (el) => {
     const role = el.elements.role.value;
     const cousin = role.startsWith('prim');
+    const couple = COUPLE.includes(role);
     const relative = el.elements.relative.value;
     if (!relative) { toast('Escolha a pessoa.'); return false; }
     const { data, error } = await db.from('relations').insert({ rpg_id: entry.rpg_id, person_id: entry.id, relative_id: relative, role,
-      adopted: !cousin && el.elements.adopted.checked, degree: cousin ? Number(el.elements.degree.value) : null }).select('*');
+      adopted: !cousin && !couple && el.elements.adopted.checked, degree: cousin ? Number(el.elements.degree.value) : null }).select('*');
     if (error) { toast('Não foi possível adicionar. Você precisa ser o criador de um dos dois ou o dono do RPG.'); return false; }
     rows.push(...data);
     changed = true;
@@ -111,14 +135,15 @@ function editFamily(root, entry, entries, known, refresh) {
     const role = el.elements.role.value;
     const cousin = role.startsWith('prim');
     el.querySelector('[data-degree]').hidden = !cousin;
-    el.querySelector('[data-adopted]').hidden = cousin;
+    const couple = COUPLE.includes(role);
+    el.querySelector('[data-adopted]').hidden = cousin || couple;
     const edges = parentEdges(rows);
-    // Ninguém pode ser pai de um antepassado nem filho de um descendente.
-    const blocked = new Set(rows.flatMap((r) => r.person_id === entry.id ? [r.relative_id] : r.relative_id === entry.id ? [r.person_id] : []));
-    if (!cousin) for (const id of (role === 'pai' || role === 'mae' ? reach(edges, entry.id, 'parent', 'child') : reach(edges, entry.id)).keys()) blocked.add(id);
-    // Pai, filho e primo não listam quem é do sexo feminino; mãe, filha e prima, do masculino.
-    const excluded = ['pai', 'filho', 'primo'].includes(role) ? 'f' : 'm';
-    const list = people.filter((p) => !blocked.has(p.id) && p.sheet?.sexo !== excluded);
+    // Cada par tem uma ligação de família e uma de casal. Ninguém é pai de um antepassado nem filho de um descendente.
+    const blocked = new Set(rows.filter((r) => COUPLE.includes(r.role) === couple)
+      .flatMap((r) => r.person_id === entry.id ? [r.relative_id] : r.relative_id === entry.id ? [r.person_id] : []));
+    if (!cousin && !couple) for (const id of (role === 'pai' || role === 'mae' ? reach(edges, entry.id, 'parent', 'child') : reach(edges, entry.id)).keys()) blocked.add(id);
+    const excluded = ['pai', 'filho', 'primo', 'esposo', 'ex_esposo'].includes(role) ? 'f' : role === 'amante' ? null : 'm';
+    const list = people.filter((p) => !blocked.has(p.id) && (!excluded || p.sheet?.sexo !== excluded));
     el.elements.relative.innerHTML = `<option value="">${list.length ? 'Escolha' : 'Ninguém disponível'}</option>${list.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.kind === 'npcs' ? 'NPC' : 'personagem'})</option>`).join('')}`;
   }
   function paint() {

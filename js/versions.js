@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.11.0', date: '2026-12-26', title: 'Cargos, casais e linhagem de raças', changes: [
+    'O mestre define Jogador, Auxiliar ou Adm em Participantes. Jogadores criam só o próprio personagem.',
+    'Árvore com irmãos ligados, esposo, esposa, ex e amante.',
+    'Raças com evoluções, subdivisões e habilidades herdadas.',
+    'A raça escolhida não aparece de novo no híbrido.',
+  ] },
   { version: '0.10.1', date: '2026-12-26', title: 'Ajuste na sucessão', changes: [
     'Hermafroditas entram no Patriarcado e no Matriarcado; assexuais não entram nesses dois sistemas.',
   ] },

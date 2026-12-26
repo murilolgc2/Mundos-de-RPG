@@ -105,6 +105,11 @@ export function editSheet(root, entry, sources, done) {
     return true;
   });
   check = bindVitals(dialog.querySelector('form'), entry, byId);
+  // A raça escolhida em um campo some do outro.
+  const pair = [dialog.querySelector('[name=race_id]'), dialog.querySelector('[name=raca2_id]')];
+  const exclude = () => pair.forEach((select, i) => { for (const o of select.options) o.disabled = o.hidden = !!o.value && o.value === pair[1 - i].value && o.value !== select.value; });
+  pair.forEach((select) => select.addEventListener('change', exclude));
+  exclude();
   dialog.querySelectorAll('[data-tab]').forEach((tab) => { tab.onclick = () => {
     dialog.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', t === tab));
     dialog.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });

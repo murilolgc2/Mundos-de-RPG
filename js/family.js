@@ -1,5 +1,9 @@
 // Parentesco calculado a partir das ligações. Cada linha diz: "relative_id é <role> de person_id".
-export const ROLES = [['pai', 'Pai'], ['mae', 'Mãe'], ['filho', 'Filho'], ['filha', 'Filha'], ['primo', 'Primo'], ['prima', 'Prima']];
+export const ROLES = [['pai', 'Pai'], ['mae', 'Mãe'], ['filho', 'Filho'], ['filha', 'Filha'], ['esposo', 'Esposo'], ['esposa', 'Esposa'],
+  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima']];
+export const COUPLE = ['esposo', 'esposa', 'ex_esposo', 'ex_esposa', 'amante'];
+const PARTNER = { esposo: ['Esposo', 'Esposa', 'Cônjuge'], ex: ['Ex-esposo', 'Ex-esposa', 'Ex-cônjuge'], amante: ['Amante', 'Amante', 'Amante'] };
+const between = (r, a, b) => (r.person_id === a && r.relative_id === b) || (r.person_id === b && r.relative_id === a);
 const UP = ['pai', 'mae'];
 const DOWN = ['filho', 'filha'];
 const COUSIN = ['primo', 'prima'];
@@ -10,8 +14,8 @@ export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [
 function gender(rows, id, sexes) {
   if (sexes[id]) return sexes[id] === 'f' ? 1 : 0;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
-  if (roles.some((role) => ['pai', 'filho', 'primo'].includes(role))) return 0;
-  return roles.some((role) => ['mae', 'filha', 'prima'].includes(role)) ? 1 : 2;
+  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo'].includes(role))) return 0;
+  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa'].includes(role)) ? 1 : 2;
 }
 
 // Antepassados (ou descendentes) de alguém, com a distância em gerações. Visita cada um uma vez.
@@ -32,6 +36,15 @@ const NEPHEWS = [['Sobrinho', 'Sobrinha', 'Sobrinho(a)'], ['Sobrinho-neto', 'Sob
 // O que "other" é de "id". Devolve null quando não há parentesco conhecido.
 export function kinship(rows, id, other, sexes = {}) {
   if (id === other) return null;
+  const blood = bloodKin(rows, id, other, sexes);
+  const couple = rows.find((r) => COUPLE.includes(r.role) && between(r, id, other));
+  if (!couple) return blood;
+  const kind = couple.role === 'amante' ? 'amante' : couple.role.startsWith('ex_') ? 'ex' : 'esposo';
+  const label = PARTNER[kind][gender(rows, other, sexes)];
+  return blood ? `${label} (${blood})` : label;
+}
+
+function bloodKin(rows, id, other, sexes) {
   const edges = parentEdges(rows);
   const g = gender(rows, other, sexes);
   const mineUp = reach(edges, id);
@@ -61,8 +74,9 @@ export function kinship(rows, id, other, sexes = {}) {
   return words[g] + extra;
 }
 
-// Linhas da árvore, da geração mais antiga para a mais nova, com todos os ligados aos membros.
-export function generations(rows, members) {
+// Linhas da árvore, da geração mais antiga para a mais nova. Casais (e pais do mesmo filho) andam juntos,
+// e irmãos ficam lado a lado, do mais velho para o mais novo.
+export function generations(rows, members, ages = {}) {
   const edges = parentEdges(rows);
   const ids = new Set(members);
   for (const id of ids) for (const r of rows) {
@@ -70,24 +84,46 @@ export function generations(rows, members) {
     if (r.relative_id === id) ids.add(r.person_id);
   }
   const inside = edges.filter((e) => ids.has(e.parent) && ids.has(e.child));
-  const level = new Map([...ids].map((id) => [id, 0]));
-  for (let pass = 0; pass < ids.size; pass++) {
-    for (const e of inside) if (level.get(e.child) <= level.get(e.parent)) level.set(e.child, Math.min(level.get(e.parent) + 1, ids.size));
+  const links = new Map([...ids].map((id) => [id, new Set()]));
+  const join = (a, b) => { if (a !== b && links.has(a) && links.has(b)) { links.get(a).add(b); links.get(b).add(a); } };
+  for (const r of rows) if (COUPLE.includes(r.role)) join(r.person_id, r.relative_id);
+  const lineage = (x, y) => reach(inside, x).has(y) || reach(inside, y).has(x);
+  for (const e of inside) for (const o of inside) if (o.child === e.child && !lineage(e.parent, o.parent)) join(e.parent, o.parent);
+
+  // Cada grupo começa por quem tem menos ligações, para quem tem dois pares ficar no meio.
+  const group = new Map();
+  const groups = [];
+  for (const start of [...ids].sort((a, b) => links.get(a).size - links.get(b).size)) {
+    if (group.has(start)) continue;
+    const list = [];
+    const visit = (id) => { if (group.has(id)) return; group.set(id, groups.length); list.push(id); links.get(id).forEach(visit); };
+    visit(start);
+    for (let i = 0; i < list.length; i++) {
+      // Quem tem vários pares vai para junto do meio deles.
+      if (links.get(list[i]).size > 1 && i === 0 && list.length > 2) list.splice(1, 0, ...list.splice(0, 1));
+    }
+    groups.push(list);
   }
-  // Quem entrou na família sem pais cadastrados fica logo acima dos filhos.
-  for (const id of ids) {
-    if (inside.some((e) => e.child === id)) continue;
-    const below = inside.filter((e) => e.parent === id).map((e) => level.get(e.child));
-    if (below.length) level.set(id, Math.min(...below) - 1);
-  }
+  const between2 = inside.map((e) => [group.get(e.parent), group.get(e.child)]).filter(([p, c]) => p !== c);
+  const level = groups.map(() => 0);
+  for (let pass = 0; pass < groups.length; pass++) for (const [p, c] of between2) if (level[c] <= level[p]) level[c] = Math.min(level[p] + 1, groups.length);
+  groups.forEach((_, g) => {
+    if (between2.some(([, c]) => c === g)) return;
+    const below = between2.filter(([p]) => p === g).map(([, c]) => level[c]);
+    if (below.length) level[g] = Math.min(...below) - 1;
+  });
+  const order = [...ids];
   const result = [];
-  for (const value of [...new Set(level.values())].sort((a, b) => a - b)) {
+  for (const value of [...new Set(level)].sort((a, b) => a - b)) {
     const above = result.at(-1) ?? [];
-    const weight = (id) => {
-      const places = inside.filter((e) => e.child === id).map((e) => above.indexOf(e.parent)).filter((i) => i >= 0);
+    const weight = (list) => {
+      const places = inside.filter((e) => list.includes(e.child)).map((e) => above.indexOf(e.parent)).filter((i) => i >= 0);
       return places.length ? places.reduce((s, i) => s + i, 0) / places.length : above.length;
     };
-    result.push([...ids].filter((id) => level.get(id) === value).sort((a, b) => weight(a) - weight(b)));
+    const age = (list) => Math.max(...list.map((id) => inside.some((e) => e.child === id) ? Number(ages[id]) || -1 : -1));
+    const row = groups.filter((_, g) => level[g] === value)
+      .sort((a, b) => weight(a) - weight(b) || age(b) - age(a) || order.indexOf(a[0]) - order.indexOf(b[0]));
+    result.push(row.flat());
   }
   return result;
 }

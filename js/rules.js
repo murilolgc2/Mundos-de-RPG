@@ -55,3 +55,23 @@ export function leadership(people, rows, clans) {
   }
   return titles;
 }
+
+// O mesmo que as regras do banco, para a tela mostrar só o que a pessoa pode fazer.
+export function permissions(userId, rpg, member) {
+  const owner = rpg.owner_id === userId;
+  const manager = owner || member?.role === 'adm';
+  const seesHidden = owner || (member?.role === 'adm' && !!member.gm_view);
+  const aux = (section) => member?.role === 'auxiliar' && (member.sections ?? []).includes(section);
+  const create = (section) => manager || section === 'personagens' || aux(section);
+  const edit = (e) => (!e.hidden || seesHidden) && (manager || aux(e.kind) || (e.created_by === userId && e.kind === 'personagens'));
+  return { owner, manager, seesHidden, create, edit, remove: (e) => edit(e) && (manager || e.created_by === userId) };
+}
+
+// Habilidades de uma raça: as próprias e as escolhidas da raça de onde ela veio.
+export function raceAbilities(id, byId, abilities, seen = new Set()) {
+  if (!byId[id] || seen.has(id)) return [];
+  seen.add(id);
+  const picked = new Set(byId[id].sheet?.herdadas ?? []);
+  const inherited = raceAbilities(byId[id].sheet?.origem_id, byId, abilities, seen).filter((a) => picked.has(a.id));
+  return [...inherited, ...abilities.filter((a) => a.entry_id === id)];
+}

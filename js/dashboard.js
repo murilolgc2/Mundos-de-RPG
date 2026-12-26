@@ -9,8 +9,7 @@ export function stop() { timers.forEach(clearInterval); timers = []; }
 const SOURCES = [['todos', 'Todas as fichas'], ...SECTIONS.flatMap((g) => g.items)
   .filter(([s]) => !['mapa', 'linha-do-tempo'].includes(s)).map(([s, t]) => [s, t])];
 
-export async function dashboard({ found, user }) {
-  const owner = found.owner_id === user.id;
+export async function dashboard({ found, can }) {
   const [entries, abilities] = await Promise.all([
     must(db.from('entries').select('*').eq('rpg_id', found.id).order('name')),
     must(db.from('abilities').select('*').eq('rpg_id', found.id).order('name')),
@@ -27,7 +26,7 @@ export async function dashboard({ found, user }) {
   const url = await urls([...visible, ...abilities].map((r) => r.image_path));
 
   const html = `<header class="banner c-title"><h1>${esc(found.name)}</h1><p>${esc(found.description)}</p></header>
-    ${owner ? '<div class="row end"><button class="quiet" data-setup>Personalizar painel</button></div>' : ''}
+    ${can.manager ? '<div class="row end"><button class="quiet" data-setup>Personalizar painel</button></div>' : ''}
     <div class="displays">${displays.map((d, i) => `<section class="display t-${d.theme}" data-display="${i}">
       <h2>${esc(d.title)}</h2><div class="stage"></div>
       <div class="controls"><button class="ghost" data-prev aria-label="Anterior">‹</button><span></span><button class="ghost" data-next aria-label="Próximo">›</button></div></section>`).join('')}</div>`;
