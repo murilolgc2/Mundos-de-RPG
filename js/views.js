@@ -56,7 +56,7 @@ export async function home(user, isCurrent) {
 }
 
 const ROLE_NAMES = { jogador: 'Jogador', auxiliar: 'Auxiliar', adm: 'Adm' };
-const AUX_SECTIONS = [...SECTIONS.flatMap((g) => g.items).filter(([s]) => !['mapa', 'linha-do-tempo'].includes(s))];
+const AUX_SECTIONS = [...SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo')];
 
 // Uma pessoa na lista: só o mestre escolhe cargo, abas do Auxiliar e visão do Adm.
 function person(m, found, can, user) {
@@ -113,11 +113,11 @@ export async function rpg(user, route, isCurrent, refresh) {
     page = await exporter({ found, can, user });
     if (!isCurrent()) return;
     body = page.html;
-  } else if (['mapa', 'importar', 'exportar'].includes(section)) {
-    body = `<h1>${findSection(section)?.[1] ?? 'Só para o mestre'}</h1><section class="panel empty"><p>${section === 'mapa' ? 'Esta área ainda está em construção.' : 'Só o mestre e o adm usam esta área.'}</p>
+  } else if (['importar', 'exportar'].includes(section)) {
+    body = `<h1>${findSection(section)?.[1] ?? 'Só para o mestre'}</h1><section class="panel empty"><p>Só o mestre e o adm usam esta área.</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
   } else {
-    page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can, members: people, access });
+    page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can, members: people, access, user: user.id });
     if (!isCurrent()) return;
     body = page.html;
   }

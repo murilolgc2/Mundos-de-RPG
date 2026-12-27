@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.16.0', date: '2026-12-27', title: 'Localizações com mapa', changes: [
+    'A aba Mapa virou Localizações: cada local pode ter o seu mapa e ficar dentro de outro.',
+    'Nos mapas, qualquer participante põe pins com tipo, texto e ligação com uma ficha; o mestre pode escondê-los.',
+    'A importação do Kanka passa a trazer locais e mapas, com os pins.',
+  ] },
   { version: '0.15.0', date: '2026-12-27', title: 'Eventos, Missões e mais histórias', changes: [
     'Novas abas Eventos e Missões, logo abaixo de História.',
     'Na ficha do personagem dá para escrever várias histórias, além de Origem, Passado e Trajetória.',

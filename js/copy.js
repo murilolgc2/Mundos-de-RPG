@@ -5,14 +5,14 @@ import { SECTIONS } from './lib.js';
 import { removeImages } from './images.js';
 import { remap, match } from './remap.js';
 
-const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => !['mapa', 'linha-do-tempo'].includes(s));
+const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo');
 const ENTRY = ['name', 'item_type', 'clan_type', 'succession', 'hidden', 'crop'];
 const ABILITY = ['name', 'type', 'category', 'hidden', 'crop'];
 const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
-const load = (rpg) => Promise.all(['entries', 'abilities', 'relations', 'stories'].map((t) => must(db.from(t).select('*').eq('rpg_id', rpg))));
+const load = (rpg) => Promise.all(['entries', 'abilities', 'relations', 'stories', 'pins'].map((t) => must(db.from(t).select('*').eq('rpg_id', rpg))));
 
 async function run(source, target, { tabs, update, seesHidden }, progress) {
-  const [[entries, abilities, relations, stories], [theirs, theirPowers, , theirStories]] = await Promise.all([load(source), load(target)]);
+  const [[entries, abilities, relations, stories, pins], [theirs, theirPowers, , theirStories, theirPins]] = await Promise.all([load(source), load(target)]);
   const failed = [];
   let skipped = 0;
   let copied = 0;
@@ -49,7 +49,7 @@ async function run(source, target, { tabs, update, seesHidden }, progress) {
     progress(`Fichas: ${i + 1} de ${chosen.length}`);
     const old = theirs.find((d) => d.id === map.get(e.id));
     if ((old && !update) || (e.hidden && !seesHidden)) { skipped++; continue; }
-    await put('entries', e, old, pick(e, ENTRY), ['image_path', 'alt_image_path']);
+    await put('entries', e, old, pick(e, ENTRY), ['image_path', 'alt_image_path', 'map_path']);
   }
   const chosenIds = new Set(chosen.map((e) => e.id));
   const powers = abilities.filter((a) => a.entry_id ? chosenIds.has(a.entry_id) : tabs.includes('habilidades') || tabs.includes(a.category));
@@ -82,6 +82,13 @@ async function run(source, target, { tabs, update, seesHidden }, progress) {
     const values = { ...pick(s, ['category', 'title', 'start_year', 'start_month', 'end_year', 'end_month', 'hidden']), body: remap(s.body, map, known) };
     const { error } = await (old ? db.from('stories').update(values).eq('id', old.id) : db.from('stories').insert({ ...values, rpg_id: target, entry_id }));
     if (error) failed.push(`história “${s.title}”`);
+  }
+  // Pins: só entram onde o local de destino ainda não tem nenhum, para não duplicar.
+  for (const p of pins) {
+    const entry_id = map.get(p.entry_id);
+    if (!fresh.has(p.entry_id) || (p.hidden && !seesHidden) || theirPins.some((t) => t.entry_id === entry_id)) continue;
+    const { error } = await db.from('pins').insert({ rpg_id: target, entry_id, ...pick(p, ['x', 'y', 'type', 'hidden']), text: p.text, target_id: map.get(p.target_id) ?? null });
+    if (error) failed.push('um pin');
   }
   return { copied, skipped, failed };
 }

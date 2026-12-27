@@ -214,3 +214,21 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .lineage,.lineage ul{list-style:none;margin:0;padding:0}.lineage ul{margin-left:1.4rem;padding-left:1.1rem;border-left:2px solid var(--line)}
 .lineage li{padding-top:.5rem}.lineage .leaf{display:inline-flex;gap:.6rem;align-items:center;border:2px solid var(--line);border-radius:8px;padding:.3rem .7rem .3rem .3rem;background:var(--night);text-decoration:none}
 .lineage .leaf.focus{border-color:#6b1f14}.lineage .pic{width:2.6rem;height:2.6rem;border-radius:50%;overflow:hidden;display:grid;place-items:center}.lineage .pic .initial{font-size:1.3rem}.lineage small{display:block}
+
+/* Mapa dos locais */
+.map-scroll { overflow: auto; max-height: 75vh; border: 1px solid #b08d57; border-radius: 6px; }
+.worldmap { position: relative; min-height: 12rem; }
+.worldmap > img { display: block; width: 100%; height: auto; }
+.worldmap.placing { cursor: crosshair; }
+.pin { position: absolute; z-index: 1; }
+.pin:hover, .pin:focus-within { z-index: 3; }
+.pin .mark-pin { transform: translate(-50%, -50%); width: 2rem; height: 2rem; padding: 0; border-radius: 50%; background: #f7ecd3; border: 2px solid #6b1d17; font-size: 1rem; line-height: 1; cursor: pointer; }
+.pin.secret .mark-pin { border-style: dashed; opacity: .75; }
+.pin-card { display: none; position: absolute; top: .8rem; left: 0; width: 15rem; max-width: 60vw; padding: .6rem; background: #f7ecd3; color: #2b2118; border: 1px solid #6b1d17; border-radius: 6px; box-shadow: 0 6px 18px #0006; text-align: left; }
+.pin-card p { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pin-card small { display: block; margin: .3rem 0; opacity: .75; }
+.pin-card a { color: #6b1d17; display: block; }
+.pin-card .ghost { color: #6b1d17; border-color: #6b1d17; }
+.pin.left .pin-card { left: auto; right: 0; }
+.pin.up .pin-card { top: auto; bottom: .8rem; }
+.pin:hover .pin-card, .pin:focus-within .pin-card { display: block; }

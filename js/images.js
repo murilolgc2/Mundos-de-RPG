@@ -4,13 +4,13 @@ const MAX_GIF = 5 * 1024 * 1024;
 const cache = new Map();
 
 // Imagens são reduzidas para até 1600px; GIFs vão como estão, para não perder a animação.
-async function shrink(file) {
+async function shrink(file, max) {
   if (file.type === 'image/gif') {
     if (file.size > MAX_GIF) throw new Error('O GIF passa de 5 MB. Escolha um menor.');
     return [file, 'gif'];
   }
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('Não consegui ler essa imagem.'); });
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -19,8 +19,10 @@ async function shrink(file) {
   return [blob, blob.type === 'image/webp' ? 'webp' : 'png'];
 }
 
-export async function upload(rpgId, file) {
-  const [blob, ext] = await shrink(file);
+export async function upload(rpgId, file, max = 1600) {
+  let [blob, ext] = await shrink(file, max);
+  // O armazenamento aceita até 5 MB: um mapa muito detalhado é reduzido um pouco mais.
+  if (blob.size > 5 * 1024 * 1024 && file.type !== 'image/gif') [blob, ext] = await shrink(file, 2048);
   const path = `${rpgId}/${crypto.randomUUID()}.${ext}`;
   const { error } = await db.storage.from('imagens').upload(path, blob, { contentType: blob.type });
   if (error) throw new Error('Não foi possível enviar a imagem.');

@@ -9,7 +9,7 @@ let timers = [];
 export function stop() { timers.forEach(clearInterval); timers = []; }
 
 const SOURCES = [['todos', 'Todas as fichas'], ...SECTIONS.flatMap((g) => g.items)
-  .filter(([s]) => !['mapa', 'linha-do-tempo'].includes(s)).map(([s, t]) => [s, t])];
+  .filter(([s]) => s !== 'linha-do-tempo').map(([s, t]) => [s, t])];
 
 export async function dashboard({ found, can }) {
   const [entries, abilities] = await Promise.all([

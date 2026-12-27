@@ -1,8 +1,8 @@
 // Lê a exportação do Kanka e separa o que tem lugar no site do que fica de fora. Sem tela e sem banco.
 
 // Pasta da exportação → aba do site. O resto é listado como deixado de fora.
-export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes' };
-const OTHERS = { locations: 'Locais', notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', maps: 'Mapas', timelines: 'Linhas do tempo',
+export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes', locations: 'localizacao', maps: 'mapas' };
+const OTHERS = { notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', timelines: 'Linhas do tempo',
   conversations: 'Conversas', dice_rolls: 'Rolagens de dados', attribute_templates: 'Modelos de atributos', bookmarks: 'Atalhos', whiteboards: 'Quadros brancos' };
 const METADATA = /(^|\/)(info|campaign)\.json$|(^|\/)(settings|gallery)\//;
 
@@ -63,6 +63,7 @@ export const mentions = (text, idOf, nameOf) => String(text ?? '').replace(/\[[a
 
 // ---------- plano de importação ----------
 function guess(data) {
+  if (data.markers || ('grid' in data && 'location_id' in data)) return 'maps';
   if (data.characterRaces || data.characterFamilies || data.organisationMemberships) return 'characters';
   if (data.pivotMembers) return 'families';
   if (data.members) return 'organisations';
@@ -92,6 +93,12 @@ const sex = (v) => (/^(m|male|masculino|homem|man)$/.test(fold(v)) ? 'm' : /^(f|
 const itemType = (type) => (/armadura|armor|armour|escudo|shield|elmo|helm/.test(fold(type)) ? 'armadura'
   : /artefato|artifact|reliquia|relic|amuleto|amulet|anel|ring/.test(fold(type)) ? 'artefato' : 'arma');
 const abilityType = (type) => ['Passivo', 'Suporte', 'Controle', 'Ataque'].find((t) => fold(type).startsWith(fold(t).slice(0, 5))) ?? 'Passivo';
+
+// No Kanka a latitude cresce de baixo para cima e a longitude da esquerda para a direita, em pixels do mapa.
+export function pinPosition(latitude, longitude, width, height) {
+  const clamp = (v) => Math.round(Math.min(100, Math.max(0, v)) * 1000) / 1000;
+  return { x: clamp((Number(longitude) / width) * 100), y: clamp((1 - Number(latitude) / height) * 100) };
+}
 
 // files: [{ path, data }]. options: { characters: 'npcs' | 'personagens', loose: pasta escolhida para arquivos soltos }
 export function plan(files, { characters = 'npcs', loose = '' } = {}) {
@@ -161,6 +168,9 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
     if (item.folder === 'races') {
       const parent = (entity.parent_id && byEntity(entity.parent_id)) || (data.race_id && model('races', data.race_id));
       if (parent?.folder === 'races' && parent !== item) links.origin = parent.key;
+    } else if (item.folder === 'locations') {
+      const outer = (entity.parent_id && byEntity(entity.parent_id)) || (data.location_id && model('locations', data.location_id));
+      if (outer?.folder === 'locations' && outer !== item) links.inside = outer.key;
     } else if (entity.parent_id) skip('Hierarquias (item dentro de outro)');
     if (item.folder === 'items') item.itemType = itemType(entity.type);
     if (item.folder === 'families') item.clanType = 'familia';
@@ -199,5 +209,25 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
       else skip('Habilidades repetidas em fichas que não são de personagem');
     }
   }
-  return { items, relations, skipped, names };
+  // Cada mapa vai para o seu local. Sem local, com um segundo mapa ou privado num local visível, vira um local próprio.
+  const kept = items.filter((item) => {
+    if (item.folder !== 'maps') return true;
+    const { data } = item;
+    const markers = data.is_real ? [] : (data.markers ?? []).filter((m) => m.latitude != null && m.longitude != null);
+    skip('Pins de mapas do mundo real', data.is_real ? (data.markers ?? []).length : 0);
+    skip('Camadas e grupos de mapa', (data.layers?.length ?? 0) + (data.groups?.length ?? 0));
+    const chart = { images: item.images, width: Number(data.width) || 0, height: Number(data.height) || 0,
+      pins: markers.map((m) => {
+        const to = m.entity_id ? byEntity(m.entity_id) : null;
+        if (m.entity_id && !to) skip('Ligações de pins que apontam para fora');
+        const text = [String(m.name ?? '').trim() || names.get(m.entity_id), htmlToText(m.entry)].filter(Boolean).join('\n');
+        return { latitude: Number(m.latitude), longitude: Number(m.longitude), text, hidden: m.visibility_id != null && Number(m.visibility_id) !== 1, to: to?.key };
+      }) };
+    const place = data.location_id ? model('locations', data.location_id) : null;
+    if (place && !place.map && (!item.hidden || place.hidden)) { place.map = chart; return false; }
+    Object.assign(item, { kind: 'localizacao', map: chart });
+    if (place) item.links.inside = place.key;
+    return true;
+  });
+  return { items: kept, relations, skipped, names };
 }

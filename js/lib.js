@@ -1,5 +1,5 @@
 export const SECTIONS = [
-  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
+  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺']] },
   { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['dadivas', 'Dádivas e Maldições', '✧'], ['habilidades', 'Habilidades', '★']] },
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
@@ -28,7 +28,7 @@ const DEFAULT_DISPLAYS = [
 ];
 // O que vem do banco é conferido antes de virar tela.
 export function readDisplays(saved) {
-  const sources = ['todos', ...SECTIONS.flatMap((g) => g.items.map((i) => i[0])).filter((s) => s !== 'mapa' && s !== 'linha-do-tempo')];
+  const sources = ['todos', ...SECTIONS.flatMap((g) => g.items.map((i) => i[0])).filter((s) => s !== 'linha-do-tempo')];
   const list = (Array.isArray(saved) ? saved : []).filter((d) => d && sources.includes(d.source)).slice(0, 12)
     .map((d) => ({ title: String(d.title ?? '').slice(0, 40), source: d.source, theme: THEMES.some((t) => t[0] === d.theme) ? d.theme : 'noite' }));
   return list.length ? list : DEFAULT_DISPLAYS;
@@ -125,7 +125,7 @@ export function balance(cards) {
 }
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
-  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['dadivas', 'Dádiva ou maldição']];
+  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização'], ['dadivas', 'Dádiva ou maldição']];
 // Categoria que uma habilidade pode receber, além da origem.
 export const ABILITY_CATEGORIES = [['magia', 'Magia'], ['artes-marciais', 'Arte marcial'], ['combate-armado', 'Combate armado'], ['dadivas', 'Dádiva ou maldição']];
 export const originLabel = (kind, entry) => {

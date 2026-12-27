@@ -2,12 +2,12 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { upload, removeImages } from './images.js';
-import { readZip, plan, mentions, KINDS } from './kanka.js';
+import { readZip, plan, mentions, pinPosition, KINDS } from './kanka.js';
 import { findSection } from './lib.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const LOOSE = [['', 'Descobrir sozinho'], ['characters', 'Personagens'], ['families', 'Famílias'], ['organisations', 'Organizações'], ['races', 'Raças'],
-  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['events', 'Eventos'], ['quests', 'Missões'], ['abilities', 'Habilidades']];
+  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['events', 'Eventos'], ['locations', 'Locais'], ['maps', 'Mapas'], ['quests', 'Missões'], ['abilities', 'Habilidades']];
 
 async function readFiles(list) {
   const files = [];
@@ -39,7 +39,7 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
   const notes = { ...skipped };
   const skip = (label) => { notes[label] = (notes[label] ?? 0) + 1; };
   const [entries, abilities] = await Promise.all([
-    must(db.from('entries').select('id,kind,name').eq('rpg_id', found.id)),
+    must(db.from('entries').select('id,kind,name,map_path').eq('rpg_id', found.id)),
     must(db.from('abilities').select('id,name').eq('rpg_id', found.id)),
   ]);
   const same = (rows, name) => rows.find((r) => r.name.toLowerCase() === name.toLowerCase());
@@ -48,12 +48,12 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
   let existing = 0;
   let done = 0;
 
-  const picture = async (item) => {
-    if (!item.images.length) return null;
-    const hit = findImage(images, item.images);
+  const picture = async (wanted, max) => {
+    if (!wanted.length) return null;
+    const hit = findImage(images, wanted);
     const type = hit && MIME[hit.path.split('.').pop().toLowerCase()];
     if (!type) { skip('Imagens que não vieram nos arquivos ou têm outro formato'); return null; }
-    try { return await upload(found.id, new Blob([await hit.read()], { type })); }
+    try { return await upload(found.id, new Blob([await hit.read()], { type }), max); }
     catch { skip('Imagens que não puderam ser enviadas'); return null; }
   };
 
@@ -64,7 +64,7 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
     const old = same(entries.filter((e) => e.kind === item.kind), item.name);
     if (old) { ids.set(item.key, old.id); existing++; continue; }
     if (item.hidden && !can.seesHidden) { skip('Fichas privadas (só quem tem visão de mestre importa)'); continue; }
-    const image_path = await picture(item);
+    const image_path = await picture(item.images);
     const { data, error } = await db.from('entries').insert({ rpg_id: found.id, kind: item.kind, name: item.name, hidden: item.hidden, image_path,
       ...(item.itemType ? { item_type: item.itemType } : {}), ...(item.clanType ? { clan_type: item.clanType } : {}) }).select('id').single();
     if (error) { await removeImages([image_path]); failed.push(item.name); continue; }
@@ -78,12 +78,25 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
     const old = same(abilities, item.name);
     if (old) { ids.set(item.key, old.id); existing++; continue; }
     if (item.hidden && !can.seesHidden) { skip('Fichas privadas (só quem tem visão de mestre importa)'); continue; }
-    const image_path = await picture(item);
+    const image_path = await picture(item.images);
     const { data, error } = await db.from('abilities').insert({ rpg_id: found.id, entry_id: ids.get(item.links.owner) ?? null, name: item.name,
       type: item.abilityType, hidden: item.hidden, image_path }).select('id').single();
     if (error) { await removeImages([image_path]); failed.push(item.name); continue; }
     ids.set(item.key, data.id);
     created.push(item);
+  }
+
+  // Mapas: a imagem vai para o local; os pins só entram junto de um mapa novo.
+  const charted = [];
+  for (const item of fichas.filter((i) => i.map && ids.get(i.key))) {
+    const old = entries.find((e) => e.id === ids.get(item.key));
+    if (old?.map_path) { skip('Mapas de locais que já tinham um'); continue; }
+    progress(`Enviando o mapa de ${item.name}`);
+    const map_path = await picture(item.map.images, 4096);
+    if (!map_path) continue;
+    const { data, error } = await db.from('entries').update({ map_path }).eq('id', ids.get(item.key)).select('id');
+    if (error || !data.length) { await removeImages([map_path]); failed.push(`mapa de ${item.name}`); continue; }
+    charted.push({ item, map_path });
   }
 
   const byEntity = new Map(items.filter((i) => i.entityId).map((i) => [i.entityId, ids.get(i.key)]));
@@ -104,6 +117,7 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
       const slots = { raca2: 'raca2_id', afil: 'afil_id', arma: 'arma_id', armadura: 'armadura_id', armadura2: 'armadura2_id', artefato: 'artefato_id', artefato2: 'artefato2_id' };
       for (const [link, field] of Object.entries(slots)) if (ids.get(links[link])) sheet[field] = ids.get(links[link]);
       if (ids.get(links.origin)) Object.assign(sheet, { origem_id: ids.get(links.origin), origem_tipo: 'subdivisao' });
+      if (ids.get(links.inside)) sheet.dentro_id = ids.get(links.inside);
       if (links.clans) sheet.clas = links.clans.map((k) => ids.get(k)).filter(Boolean);
       if (links.afils) sheet.afils = links.afils.map((a) => ({ id: ids.get(a.key), cargo: a.cargo })).filter((a) => a.id);
       if (links.abilities) sheet.habilidades = links.abilities.map((k) => ids.get(k)).filter(Boolean);
@@ -111,6 +125,21 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
     }
     const { error } = await db.from(item.kind === 'habilidades' ? 'abilities' : 'entries').update(changes).eq('id', id);
     if (error) failed.push(`${item.name} (texto e ligações)`);
+  }
+
+  for (const { item, map_path } of charted) {
+    let { width, height } = item.map;
+    if (!width || !height) {
+      const hit = findImage(images, item.map.images);
+      ({ width, height } = await createImageBitmap(new Blob([await hit.read()])));
+    }
+    for (const pin of item.map.pins) {
+      if (pin.hidden && !can.seesHidden) { skip('Pins privados (só quem tem visão de mestre importa)'); continue; }
+      const text = mentions(pin.text, (id) => byEntity.get(id), (id) => names.get(id)).replace(/\{#([\w-]+)\}/g, (all, id) => items.find((i) => ids.get(i.key) === id)?.name ?? '');
+      const { error } = await db.from('pins').insert({ rpg_id: found.id, entry_id: ids.get(item.key), ...pinPosition(pin.latitude, pin.longitude, width, height),
+        type: 'local', text: text.slice(0, 2000), target_id: ids.get(pin.to) ?? null, hidden: pin.hidden });
+      if (error) failed.push(`um pin de ${item.name}`);
+    }
   }
 
   const fresh = new Set(created.map((i) => i.key));
@@ -136,7 +165,7 @@ const leftOut = (notes) => Object.entries(notes).map(([label, n]) => `<li>${esc(
 export function importer({ found, can }) {
   const html = `<h1>Importar do Kanka</h1>
     <section class="panel"><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
-      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos e missões). O resto é descartado e listado.</p>
+      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos, missões, locais e mapas). O resto é descartado e listado.</p>
     <label>Arquivos<input type="file" data-files accept=".json,.zip" multiple></label>
     <label>Personagens do Kanka entram como<select data-characters><option value="npcs">NPCs</option><option value="personagens">Personagens</option></select></label>
     <label>Arquivos soltos são<select data-loose>${LOOSE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>

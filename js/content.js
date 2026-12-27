@@ -11,6 +11,7 @@ import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
 import { upload, removeImages, urls } from './images.js';
 import { buildTargets, attach, encode, decode, plain, linkify } from './mention.js';
 import { storiesHtml, editStory } from './stories.js';
+import { mapHtml, bindMap } from './map.js';
 import { readCalendar } from './dates.js';
 import { thumb, cropFields, bindCrop } from './crop.js';
 
@@ -22,7 +23,7 @@ const kindFilter = {};
 const searches = {};
 const transformed = new Set(); // quem está sendo visto na forma transformada
 
-const NO_TRAITS = ['historias', 'eventos', 'missoes']; // abas sem bloco de habilidades
+const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
 const abilityList = (list, url, canEdit, targets) => list.length ? `<ul class="abilities">${list.map((a) => a.locked
   ? `<li><div class="thumb"><span class="initial unknown">?</span></div><div><strong class="locked" data-locked tabindex="0">${esc(a.name)}</strong></div></li>`
@@ -34,17 +35,18 @@ const abilityList = (list, url, canEdit, targets) => list.length ? `<ul class="a
   : '<p class="muted">Nenhuma habilidade ainda.</p>';
 
 export async function content(ctx) {
-  const { found, section, item, can, members, access } = ctx;
-  const [entries, abilities, relations, stories, hidden] = await Promise.all([
+  const { found, section, item, can, members, access, user } = ctx;
+  const [entries, abilities, relations, stories, hidden, pins] = await Promise.all([
     must(db.from('entries').select('*').eq('rpg_id', found.id).order('name')),
     must(db.from('abilities').select('*').eq('rpg_id', found.id).order('name')),
     must(db.from('relations').select('*').eq('rpg_id', found.id)),
     must(db.from('stories').select('*').eq('rpg_id', found.id)),
     must(db.rpc('hidden_names', { p_rpg: found.id })),
+    must(db.from('pins').select('*').eq('rpg_id', found.id)),
   ]);
   // Ocultos que estão em alguma ficha: só o nome, sem link, foto ou texto.
   const stubs = (hidden ?? []).map((h) => ({ ...h, locked: true, sheet: {} }));
-  const url = await urls([...entries, ...abilities].flatMap((r) => [r.image_path, r.alt_image_path]));
+  const url = await urls([...entries, ...abilities].flatMap((r) => [r.image_path, r.alt_image_path, r.map_path]));
   const base = `#/rpg/${found.id}/${section}`;
   const targets = buildTargets(entries, abilities, found.id, url);
   const calendar = readCalendar(found.calendar);
@@ -143,6 +145,12 @@ export async function content(ctx) {
       // Membros de uma afiliação são quem a escolheu na própria ficha.
       const affiliates = section !== 'afiliacoes' ? '' : `<h2>Membros</h2><p>${entries.flatMap((e) => affiliations(e).filter((a) => a.id === entry.id)
         .map((a) => `${link(e)}${a.cargo ? ` (${esc(a.cargo)})` : ''}`)).join(', ') || 'Ninguém ainda.'}</p>`;
+      // Onde o local fica, o que há dentro dele e o mapa.
+      const place = section === 'localizacao';
+      const outer = place && byId[entry.sheet?.dentro_id];
+      const inner = place ? entries.filter((e) => e.kind === 'localizacao' && e.sheet?.dentro_id === entry.id) : [];
+      const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}`;
+      const chart = place ? mapHtml({ entry, pins, byId, url, href, members, user, editable }) : '';
       // Na ficha, os quadros mostram o texto sem os códigos das menções.
       const clean = Object.fromEntries(Object.values(byId).map((e) => [e.id, { ...e, description: plain(e.description, targets) }]));
       if (PEOPLE.includes(section) || section === 'clas') {
@@ -167,7 +175,7 @@ export async function content(ctx) {
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id]) : ''}${section === 'racas' ? raceInfo(entry) : ''}
-          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
+          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
     const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
@@ -175,7 +183,7 @@ export async function content(ctx) {
     const loose = ABILITY_CATEGORIES.some((c) => c[0] === section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
       ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}">
-        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}</a>`).join('')}</div>`
+        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
       ${loose ? `<div class="head"><h2>Habilidades desta categoria</h2>${newAbility}</div>${abilityList(loose, url, canEditAbility, targets)}` : ''}`;
   }
@@ -185,7 +193,7 @@ export async function content(ctx) {
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
-      races: entries.filter((e) => e.kind === 'racas'),
+      races: entries.filter((e) => e.kind === 'racas'), places: entries.filter((e) => e.kind === 'localizacao'),
       selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
         .map(([key, text, kind]) => {
           const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
@@ -206,6 +214,7 @@ export async function content(ctx) {
     const write = (story, category) => editStory(root, { story, entry, category, calendar, targets, canHide: can.seesHidden, done: refresh });
     click('[data-new-story]', (el) => write(null, el.dataset.newStory));
     click('[data-story]', (el) => write(stories.find((s) => s.id === el.dataset.story)));
+    if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
     click('[data-vitals]', () => editVitals(root, entry, byId, refresh));
     click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh));
     click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) : a.entry_id !== entry.id), entries), refresh));
@@ -262,7 +271,7 @@ export async function content(ctx) {
       if (!confirm(`Apagar "${entry.name}" e as habilidades dela?`)) return;
       const { data, error } = await db.from('entries').delete().eq('id', entry.id).select('id');
       if (error || !data.length) return toast('Não foi possível apagar.');
-      await removeImages([entry.image_path, entry.alt_image_path, ...own.map((a) => a.image_path)]);
+      await removeImages([entry.image_path, entry.alt_image_path, entry.map_path, ...own.map((a) => a.image_path)]);
       location.hash = base;
     });
   }
@@ -296,8 +305,19 @@ const raceFields = (data = {}, races = [], selfId) => `${originFields(data, race
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
 
+// Um local não pode ficar dentro dele mesmo nem de um lugar que está dentro dele.
+const inside = (place, id, byId, seen = new Set()) => !!place && !seen.has(place.id) && seen.add(place.id)
+  && (place.id === id || inside(byId[place.sheet?.dentro_id], id, byId, seen));
+const placeField = (row, places = []) => {
+  const byId = Object.fromEntries(places.map((p) => [p.id, p]));
+  const current = row?.sheet?.dentro_id;
+  const list = places.filter((p) => !row || !inside(p, row.id, byId));
+  const lost = current && !list.some((p) => p.id === current) ? `<option value="${current}" selected>Local oculto</option>` : '';
+  return `<label>Fica dentro de<select name="dentro_id"><option value="">Nenhum lugar</option>${list.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${lost}</select></label>`;
+};
+
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, targets }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, targets }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -305,6 +325,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
       `<option value="${esc(v)}" ${v === (row?.[key] ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id) : ''}
+    ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
     <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${cropFields()}
@@ -347,6 +368,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
         transforma: el.elements.transforma.checked ? '1' : '', idade_max: el.elements.idade_max.value, imortal: el.elements.imortal.checked ? '1' : '',
         sexos: [...el.querySelectorAll('[name=sexos]:checked')].flatMap((c) => c.value.split(',')) };
     }
+    if (table === 'entries' && defaults.kind === 'localizacao') values.sheet = { ...(row?.sheet ?? {}), dentro_id: el.elements.dentro_id.value };
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';
     if (problem) return toast(problem);

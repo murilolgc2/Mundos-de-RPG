@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { readZip, htmlToText, mentions, plan, familyRole } from '../js/kanka.js';
+import { readZip, htmlToText, mentions, plan, familyRole, pinPosition } from '../js/kanka.js';
 import { readCrop, cropStyle } from '../js/crop.js';
 
 const e = (id, extra = {}) => ({ id, entry: '', is_private: false, ...extra });
@@ -33,8 +33,8 @@ test('leva só o que tem lugar no site, com as ligações', () => {
   assert.deepEqual(skipped, { 'Itens de inventário sem correspondência': 1, 'Ligações que não são parentesco ou apontam para fora': 1 });
 });
 test('módulos sem correspondência são descartados e contados', () => {
-  const out = plan([{ path: 'locations/x.json', data: { name: 'X' } }, { path: 'locations/y.json', data: { name: 'Y' } }, { path: 'solto.json', data: { name: 'Z' } }]);
-  assert.deepEqual([out.items.length, out.skipped], [0, { Locais: 2, 'Arquivos que não reconheci': 1 }]);
+  const out = plan([{ path: 'notes/x.json', data: { name: 'X' } }, { path: 'notes/y.json', data: { name: 'Y' } }, { path: 'solto.json', data: { name: 'Z' } }]);
+  assert.deepEqual([out.items.length, out.skipped], [0, { Notas: 2, 'Arquivos que não reconheci': 1 }]);
   assert.equal(plan([{ path: 'solto.json', data: { name: 'Z' } }], { loose: 'creatures' }).items[0].kind, 'bestiario');
 });
 test('quando tudo tem lugar, nada fica de fora', () => {
@@ -85,4 +85,21 @@ test('o recorte da miniatura fica sempre dentro dos limites', () => {
   assert.deepEqual(readCrop(undefined), { x: 50, y: 50, z: 1 });
   assert.deepEqual(readCrop({ x: -5, y: 500, z: '"><x' }), { x: 0, y: 100, z: 1 });
   assert.equal(cropStyle({ x: 10, y: 20, z: 2 }), 'object-position:10% 20%;transform-origin:10% 20%;transform:scale(2)');
+});
+test('locais e mapas viram Localizações, com pins', () => {
+  const out = plan([
+    { path: 'locations/reino.json', data: { id: 1, name: 'Reino', entity: e(70) } },
+    { path: 'locations/vila.json', data: { id: 2, name: 'Vila', entity: e(71, { parent_id: 70 }) } },
+    { path: 'maps/mapa.json', data: { id: 9, name: 'Mapa do reino', location_id: 1, width: 1000, height: 500, entity: e(72, { image_uuid: 'abc' }), markers: [{ name: 'Porto', latitude: 400, longitude: 250, entity_id: 71, visibility_id: 2 }] } },
+    { path: 'maps/solto.json', data: { id: 10, name: 'Mundo', entity: e(73), markers: [] } },
+  ]);
+  assert.deepEqual(out.items.map((i) => [i.name, i.kind]), [['Reino', 'localizacao'], ['Vila', 'localizacao'], ['Mundo', 'localizacao']]);
+  assert.equal(out.items[1].links.inside, 'e70');
+  assert.deepEqual(out.items[0].map.pins, [{ latitude: 400, longitude: 250, text: 'Porto', hidden: true, to: 'e71' }]);
+  assert.deepEqual(out.items[0].map.images, ['gallery/abc.']);
+  assert.deepEqual(out.skipped, {});
+});
+test('a posição do pin do Kanka vira porcentagem a partir do canto de cima', () => {
+  assert.deepEqual(pinPosition(400, 250, 1000, 500), { x: 25, y: 20 });
+  assert.deepEqual(pinPosition(-10, 2000, 1000, 500), { x: 100, y: 100 });
 });
