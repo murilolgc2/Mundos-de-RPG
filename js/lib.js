@@ -1,15 +1,24 @@
 export const SECTIONS = [
   { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺']] },
-  { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['dadivas', 'Dádivas e Maldições', '✧'], ['habilidades', 'Habilidades', '★']] },
+  { group: 'Poderes', items: [['aprendidas', 'Habilidades aprendidas', '★'], ['geneticas', 'Habilidade Genética', '🧬'], ['dadivas', 'Bênçãos', '✧'], ['maldicoes', 'Maldições', '☠'], ['armas', 'Equipamentos', '⚔']] },
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
-export const findSection = (slug) => SECTIONS.flatMap((g) => g.items).find((i) => i[0] === slug);
+// Fichas que não têm aba própria no menu: ficam dentro de “Habilidades aprendidas”.
+export const HIDDEN = [['magia', 'Elementos mágicos', '✦'], ['artes-marciais', 'Artes marciais', '✊'], ['profissoes', 'Profissões', '⚒'], ['habilidades', 'Habilidades', '★']];
+export const LEARNED = ['magia', 'artes-marciais', 'profissoes'];
+export const findSection = (slug) => [...SECTIONS.flatMap((g) => g.items), ...HIDDEN].find((i) => i[0] === slug);
+// Escolher a aba das aprendidas leva junto os elementos, as artes e as profissões.
+export const expandTabs = (tabs) => (tabs.includes('aprendidas') ? [...new Set([...tabs, ...LEARNED])] : tabs);
+// Em que aba aparece uma habilidade que não tem ficha de origem.
+export const tabOf = (a) => ({ genetica: 'geneticas', dadivas: 'dadivas', maldicoes: 'maldicoes' })[a.category] ?? 'aprendidas';
 
 export function parseRoute(hash) {
   const [, a, b, c, d] = (hash || '').split('/');
   if (a === 'novidades') return { view: 'news' };
   if (a === 'rpg' && b) {
-    const section = ['participantes', 'importar', 'exportar'].includes(c) || findSection(c) ? c : 'painel';
+    // Endereços de abas que deixaram de existir.
+    const slug = ['habilidades', 'combate-armado'].includes(c) ? 'aprendidas' : c;
+    const section = ['participantes', 'importar', 'exportar'].includes(slug) || findSection(slug) ? slug : 'painel';
     return { view: 'rpg', id: b, section, ...(d && section !== 'painel' ? { item: d } : {}) };
   }
   if (a === 'convite' && b) return { view: 'invite', code: b };
@@ -28,7 +37,7 @@ const DEFAULT_DISPLAYS = [
 ];
 // O que vem do banco é conferido antes de virar tela.
 export function readDisplays(saved) {
-  const sources = ['todos', ...SECTIONS.flatMap((g) => g.items.map((i) => i[0])).filter((s) => s !== 'linha-do-tempo')];
+  const sources = ['todos', ...[...SECTIONS.flatMap((g) => g.items), ...HIDDEN].map((i) => i[0]).filter((s) => s !== 'linha-do-tempo')];
   const list = (Array.isArray(saved) ? saved : []).filter((d) => d && sources.includes(d.source)).slice(0, 12)
     .map((d) => ({ title: String(d.title ?? '').slice(0, 40), source: d.source, theme: THEMES.some((t) => t[0] === d.theme) ? d.theme : 'noite' }));
   return list.length ? list : DEFAULT_DISPLAYS;
@@ -84,7 +93,7 @@ export function nameParts(entry, byId) {
 
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
+  const links = { prof: data.prof_id, raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
     armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
   const clanLabel = (link) => clanType(link) === 'familia' ? 'Família' : 'Clã';
@@ -92,7 +101,7 @@ export function sheetCards(entry, byId) {
     let link = byId[links[key]];
     // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
     // A afiliação tem cadastro, mas o cargo é da ficha; o que foi digitado antes continua valendo.
-    const typed = !(key in links) || (key === 'afil' && !data.afil_id);
+    const typed = !(key in links) || (key === 'afil' && !data.afil_id) || (key === 'prof' && !data.prof_id);
     let name = typed ? get(`${key}_nome`) : link?.name ?? '';
     const role = key === 'afil' && !typed && get('afil_cargo');
     const text = role ? `Cargo: ${role}` : summary(excerpt(typed ? get(`${key}_${second}`) : link?.description));
@@ -133,19 +142,45 @@ export function balance(cards) {
   return [left, right];
 }
 
-const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
-  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização'], ['dadivas', 'Dádiva ou maldição']];
-// Categoria que uma habilidade pode receber, além da origem.
-export const ABILITY_CATEGORIES = [['magia', 'Magia'], ['artes-marciais', 'Arte marcial'], ['combate-armado', 'Combate armado'], ['dadivas', 'Dádiva ou maldição']];
+const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['artes-marciais', 'Treino'], ['profissoes', 'Profissão'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição'],
+  ['armas', 'Equipamento'], ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização']];
+export const ABILITY_TYPES = ['Passivo', 'Auxiliar', 'Controle', 'Ataque', 'Transformação'];
+// O que a habilidade é: aprendida (mágica, física ou de profissão), genética, bênção ou maldição.
+export const ABILITY_CATEGORIES = [['magia', 'Aprendida mágica'], ['artes-marciais', 'Aprendida física'], ['profissoes', 'De profissão'], ['genetica', 'Genética'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição']];
+// Etiqueta, e de que categoria ela é. Magia livre e estilo podem ter outras habilidades dentro.
+export const TAGS = [['feitico', 'Feitiço específico', 'magia'], ['livre', 'Magia livre', 'magia'], ['tecnica', 'Técnica', 'artes-marciais'], ['estilo', 'Estilo de luta', 'artes-marciais']];
+export const holds = (a) => a.tag === 'livre' || a.tag === 'estilo';
 // Só estas fichas podem ser origem de uma habilidade.
-export const ORIGIN_KINDS = ['racas', 'artes-marciais', 'clas', 'personagens', 'npcs', 'armas', 'combate-armado', 'dadivas', 'magia'];
-// Fichas de poder: a principal e, quando houver, as partes dela. O que nasce nelas ganha a categoria sozinho.
+export const ORIGIN_KINDS = ['racas', 'magia', 'artes-marciais', 'profissoes', 'dadivas', 'maldicoes', 'clas', 'personagens', 'npcs', 'armas'];
+// Fichas de poder. O que nasce nelas ganha a categoria sozinho; bênçãos e maldições têm uma superior.
 export const POWERS = {
-  magia: { top: 'Magia maior', sub: 'Sub-magia', subs: 'Sub-magias', one: 'magia' },
-  'artes-marciais': { top: 'Estilo maior', sub: 'Subdivisão', subs: 'Subdivisões', one: 'arte marcial' },
-  'combate-armado': { top: 'Gênero de arma', one: 'combate armado' },
-  dadivas: { top: 'Dádiva ou maldição superior', sub: 'Dádiva ou maldição', subs: 'Dádivas e maldições dela', one: 'dádiva ou maldição' },
+  magia: { top: 'Elemento', one: 'magia' },
+  'artes-marciais': { top: 'Arte marcial', one: 'habilidade' },
+  profissoes: { top: 'Profissão', one: 'habilidade' },
+  dadivas: { top: 'Bênção superior', sub: 'Bênção', subs: 'Bênçãos dela', one: 'bênção' },
+  maldicoes: { top: 'Maldição superior', sub: 'Maldição', subs: 'Maldições dela', one: 'maldição' },
 };
+// Cada habilidade logo abaixo daquela em que está, com a profundidade.
+export function abilityTree(list) {
+  const ids = new Set(list.map((a) => a.id));
+  const out = [];
+  const seen = new Set();
+  const add = (a, depth) => {
+    if (seen.has(a.id)) return;
+    seen.add(a.id);
+    out.push({ ...a, depth });
+    for (const child of list.filter((c) => c.parent_id === a.id)) add(child, depth + 1);
+  };
+  for (const a of list) if (!ids.has(a.parent_id)) add(a, 0);
+  for (const a of list) add(a, 0);
+  return out;
+}
+// Profissões que a pessoa tem: as escolhidas e a escrita na ficha com o mesmo nome de uma cadastrada.
+export function professionIds(entry, entries) {
+  const written = String(entry.sheet?.prof_nome ?? '').trim().toLowerCase();
+  const named = !entry.sheet?.prof_id && written ? entries.find((e) => e.kind === 'profissoes' && e.name.toLowerCase() === written)?.id : null;
+  return [...new Set([entry.sheet?.prof_id, ...(entry.sheet?.profissoes ?? []), named].filter(Boolean))];
+}
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
   return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';
@@ -154,8 +189,8 @@ export function groupAbilities(abilities, entries) {
   const groups = new Map();
   for (const ability of abilities) {
     const entry = entries.find((e) => e.id === ability.entry_id);
-    const key = entry?.id ?? '';
-    if (!groups.has(key)) groups.set(key, { kind: entry?.kind, label: originLabel(entry?.kind, entry), entry, list: [] });
+    const key = entry?.id ?? (ability.category === 'genetica' ? 'genetica' : '');
+    if (!groups.has(key)) groups.set(key, { kind: entry?.kind, label: key === 'genetica' ? 'Genética' : originLabel(entry?.kind, entry), entry, list: [] });
     groups.get(key).list.push(ability);
   }
   const rank = (g) => { const i = ORIGINS.findIndex((o) => o[0] === g.kind); return i < 0 ? ORIGINS.length : i; };

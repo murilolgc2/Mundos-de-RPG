@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { app, esc, toast, must } from './ui.js';
-import { inviteLink, SECTIONS, findSection } from './lib.js';
+import { inviteLink, SECTIONS, HIDDEN, LEARNED, findSection } from './lib.js';
 import { permissions } from './rules.js';
 import { VERSIONS } from './versions.js';
 import { content } from './content.js';
@@ -56,7 +56,8 @@ export async function home(user, isCurrent) {
 }
 
 const ROLE_NAMES = { jogador: 'Jogador', auxiliar: 'Auxiliar', adm: 'Adm' };
-const AUX_SECTIONS = [...SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo')];
+// “habilidades” cobre as que não têm ficha de origem (genéticas, por exemplo).
+const AUX_SECTIONS = [...SECTIONS.flatMap((g) => g.items).filter(([s]) => !['linha-do-tempo', 'aprendidas', 'geneticas'].includes(s)), ...HIDDEN];
 
 // Uma pessoa na lista: só o mestre escolhe cargo, abas do Auxiliar e visão do Adm.
 function person(m, found, can, user) {
@@ -73,7 +74,7 @@ function person(m, found, can, user) {
 }
 
 function sidebar(rpgs, found, section, userName, manager) {
-  const link = (slug, label, icon) => `<a href="#/rpg/${found.id}${slug === 'painel' ? '' : `/${slug}`}" ${slug === section ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`;
+  const link = (slug, label, icon) => `<a href="#/rpg/${found.id}${slug === 'painel' ? '' : `/${slug}`}" ${slug === section || (slug === 'aprendidas' && LEARNED.includes(section)) ? 'aria-current="page"' : ''}><i aria-hidden="true">${icon}</i>${label}</a>`;
   return `<aside class="side">
     <details class="switch"><summary class="${cover(found.id)}"><strong>${esc(found.name)}</strong><span>Trocar de mundo ▾</span></summary>
       <div>${rpgs.map((r) => `<a href="#/rpg/${r.id}">${esc(r.name)}</a>`).join('')}<a href="#/">Ver todos os mundos</a></div></details>

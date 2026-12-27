@@ -1,5 +1,12 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.24.0', date: '2026-12-27', title: 'Nova organização das habilidades', changes: [
+    'As abas de poderes viraram Habilidades aprendidas, Habilidade Genética, Bênçãos e Maldições.',
+    'Aprendidas: mágicas (runa de elementos, com feitiços e magias livres), físicas (artes marciais, com técnicas e estilos) e de profissão.',
+    'Quem tem a profissão recebe as habilidades dela na ficha.',
+    'Habilidade genética pode ser ligada a raças e personagens.',
+    'Novo tipo Transformação, que dá mais uma forma a quem a aprende; Suporte passou a se chamar Auxiliar.',
+  ] },
   { version: '0.23.0', date: '2026-12-27', title: 'Parentesco em cadeia e criações na árvore', changes: [
     'Avós e tios marcados à mão agora se somam aos pais cadastrados: o parentesco continua sozinho.',
     'Na árvore de uma criação aparece só o criador; na do criador, as criações aparecem no ponto de vista dele.',

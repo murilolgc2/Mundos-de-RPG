@@ -3,7 +3,7 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { upload, removeImages } from './images.js';
 import { readZip, plan, mentions, pinPosition, KINDS } from './kanka.js';
-import { findSection, SECTIONS } from './lib.js';
+import { findSection, SECTIONS, HIDDEN } from './lib.js';
 import { read as readBundle } from './bundle.js';
 import { run as bring, summary } from './copy.js';
 
@@ -216,7 +216,7 @@ export function importer({ found, can }) {
       const warn = (e) => e.preventDefault();
       addEventListener('beforeunload', warn);
       try {
-        const tabs = SECTIONS.flatMap((g) => g.items.map((i) => i[0]));
+        const tabs = [...SECTIONS.flatMap((g) => g.items), ...HIDDEN].map((i) => i[0]);
         out.textContent = summary(await bring(book.data, found.id, { tabs, update, seesHidden: can.seesHidden }, fromFile(book.images), (text) => { out.textContent = text; }));
       } catch {
         out.textContent = 'A importação parou. Verifique a internet e tente de novo.';

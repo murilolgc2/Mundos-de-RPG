@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { SECTIONS, findSection, readDisplays, THEMES } from './lib.js';
+import { SECTIONS, tabOf, findSection, readDisplays, THEMES } from './lib.js';
 import { urls } from './images.js';
 import { thumb } from './crop.js';
 import { buildTargets, plain } from './mention.js';
@@ -20,9 +20,9 @@ export async function dashboard({ found, can }) {
   // Fichas ocultas não passam nos displays, mesmo para o dono: a tela pode estar à vista da mesa.
   const visible = entries.filter((e) => !e.hidden);
   const shownIds = new Set(visible.map((e) => e.id));
-  const pool = (source) => source === 'habilidades'
-    ? abilities.filter((a) => !a.hidden && (!a.entry_id || shownIds.has(a.entry_id)))
-      .map((a) => ({ ...a, href: `#/rpg/${found.id}/habilidades` }))
+  const pool = (source) => ['habilidades', 'aprendidas', 'geneticas'].includes(source)
+    ? abilities.filter((a) => !a.hidden && (!a.entry_id || shownIds.has(a.entry_id)) && (source === 'habilidades' || tabOf(a) === source))
+      .map((a) => ({ ...a, href: `#/rpg/${found.id}/${tabOf(a)}` }))
     : visible.filter((e) => source === 'todos' || e.kind === source)
       .map((e) => ({ ...e, href: `#/rpg/${found.id}/${e.kind}/${e.id}` }));
   const url = await urls([...visible, ...abilities].map((r) => r.image_path));

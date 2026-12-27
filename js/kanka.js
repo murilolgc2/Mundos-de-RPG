@@ -96,7 +96,7 @@ const sex = (v) => (/^(m|male|masculino|homem|man)$/.test(fold(v)) ? 'm' : /^(f|
   : /^hermafrodit|^hermaphrodit/.test(fold(v)) ? 'h' : /^assexual|^asexual/.test(fold(v)) ? 'a' : '');
 const itemType = (type) => (/armadura|armor|armour|escudo|shield|elmo|helm/.test(fold(type)) ? 'armadura'
   : /artefato|artifact|reliquia|relic|amuleto|amulet|anel|ring/.test(fold(type)) ? 'artefato' : 'arma');
-const abilityType = (type) => ['Passivo', 'Suporte', 'Controle', 'Ataque'].find((t) => fold(type).startsWith(fold(t).slice(0, 5))) ?? 'Passivo';
+const abilityType = (type) => (fold(type).startsWith('supor') ? 'Auxiliar' : ['Passivo', 'Auxiliar', 'Controle', 'Ataque', 'Transformação'].find((t) => fold(type).startsWith(fold(t).slice(0, 5))) ?? 'Passivo');
 
 // ---------- datas e linha do tempo ----------
 const BEFORE = /(^|[^a-z])(antes|before|pre|a\.? ?c\.?|b\.?c\.?(e\.?)?)([^a-z]|$)/;

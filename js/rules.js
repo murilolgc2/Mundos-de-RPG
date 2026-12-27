@@ -106,5 +106,6 @@ export function raceForms(entry, byId) {
     return morph ? Number(morph.sheet.formas) || 2 : 1;
   }));
 }
-export const formCount = (entry, byId) => Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId), MAX_FORMS);
+// Cada habilidade de transformação que não vem da raça dá mais uma forma. O número posto pelo mestre manda.
+export const formCount = (entry, byId, extra = 0) => Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId) + extra, MAX_FORMS);
 export const canTransform = (entry, byId) => formCount(entry, byId) > 1;

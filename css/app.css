@@ -107,7 +107,7 @@ ul.abilities li{display:flex;gap:.9rem;align-items:flex-start;padding:.75rem 0;b
 ul.abilities li>div:nth-child(2){flex:1;min-width:0}
 .thumb{width:64px;height:64px;flex:none}.thumb .initial{font-size:1.5rem}
 .tag{font-size:.8rem;border:1px solid var(--line);border-radius:99px;padding:.05rem .55rem}
-.tag.ataque{border-color:#f08a8a}.tag.suporte{border-color:#5cc4b0}.tag.controle{border-color:#a78bda}.tag.passivo{border-color:#d6a945}
+.tag.ataque{border-color:#f08a8a}.tag.auxiliar{border-color:#5cc4b0}.tag.transformacao{border-color:#c77fd6}.tag.controle{border-color:#a78bda}.tag.passivo{border-color:#d6a945}
 .filters{margin-bottom:.75rem}.filters [aria-pressed=true]{background:var(--verd);color:#0d1b19}
 ol.setup{padding-left:1.25rem}ol.setup li{margin-bottom:.6rem}
 ol.setup input{width:11rem}ol.setup select{width:auto}ol.setup button{padding:.3rem .65rem}
@@ -235,3 +235,5 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .pin:hover .pin-card, .pin:focus-within .pin-card { display: block; }
 .alt-preview{display:block;max-width:120px;max-height:120px;margin-top:6px;border-radius:6px}
 .forms{margin:0 0 10px;flex-wrap:wrap}.forms button[aria-pressed=true]{border-width:2px;font-weight:700}
+.rune{display:block;width:min(100%,380px);margin:8px auto 18px}.rune path,.rune circle{stroke:#8a6d2f;stroke-width:2}.rune a:hover path,.rune a:focus path{filter:brightness(1.15)}.rune text{font-weight:700;font-size:15px;fill:#2b1a12;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.blocks>section{min-width:0}

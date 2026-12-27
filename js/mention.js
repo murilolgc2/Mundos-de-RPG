@@ -1,5 +1,5 @@
 // Menções: enquanto se escreve, "{" busca o que está cadastrado. O texto guarda {#id}; a tela mostra o nome.
-import { escapeHtml as esc, originLabel, TYPED } from './lib.js';
+import { escapeHtml as esc, originLabel, tabOf, TYPED } from './lib.js';
 import { frame, readCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -11,7 +11,7 @@ export function buildTargets(entries, abilities, rpgId, url) {
     ...entries.map((e) => ({ id: e.id, name: e.name, type: kind(e), href: `#/rpg/${rpgId}/${e.kind}/${e.id}`, image: url(e.image_path), crop: e.crop })),
     ...abilities.map((a) => {
       const owner = entries.find((e) => e.id === a.entry_id);
-      return { id: a.id, name: a.name, type: 'Habilidade', href: `#/rpg/${rpgId}/${owner ? `${owner.kind}/${owner.id}` : 'habilidades'}`, image: url(a.image_path), crop: a.crop };
+      return { id: a.id, name: a.name, type: 'Habilidade', href: `#/rpg/${rpgId}/${owner ? `${owner.kind}/${owner.id}` : tabOf(a)}`, image: url(a.image_path), crop: a.crop };
     }),
   ];
   // Nomes repetidos ganham o tipo, para dar para escolher.

@@ -1,14 +1,14 @@
 // Levar o conteúdo deste mundo para outro: direto, quando o usuário é mestre ou adm dos dois, ou num arquivo .json.
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { SECTIONS } from './lib.js';
+import { SECTIONS, expandTabs, tabOf } from './lib.js';
 import { removeImages } from './images.js';
 import { FORMAT, TABLES, select, imagePaths } from './bundle.js';
 import { remap, match } from './remap.js';
 
 const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo');
 const ENTRY = ['name', 'item_type', 'clan_type', 'succession', 'hidden', 'crop'];
-const ABILITY = ['name', 'type', 'category', 'hidden', 'crop'];
+const ABILITY = ['name', 'type', 'category', 'tag', 'hidden', 'crop'];
 const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
 // O banco entrega no máximo mil linhas por vez.
 const rows = async (table, rpg) => {
@@ -22,7 +22,8 @@ const rows = async (table, rpg) => {
 export const load = async (rpg) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await rows(t, rpg)])));
 
 // source: o que vem de outro mundo. getImage(caminho, destino) grava a imagem lá e devolve o novo caminho.
-export async function run(source, target, { tabs, update, seesHidden }, getImage, progress) {
+export async function run(source, target, { tabs: picked, update, seesHidden }, getImage, progress) {
+  const tabs = expandTabs(picked);
   const { entries, abilities, relations, stories, pins } = source;
   const { entries: theirs, abilities: theirPowers, stories: theirStories, pins: theirPins } = await load(target);
   const failed = [];
@@ -70,7 +71,7 @@ export async function run(source, target, { tabs, update, seesHidden }, getImage
     await put('entries', e, old, pick(e, ENTRY), ['image_path', 'alt_image_path', 'map_path']);
   }
   const chosenIds = new Set(chosen.map((e) => e.id));
-  const powers = abilities.filter((a) => a.entry_id ? chosenIds.has(a.entry_id) : tabs.includes('habilidades') || tabs.includes(a.category));
+  const powers = abilities.filter((a) => a.entry_id ? chosenIds.has(a.entry_id) : tabs.includes('habilidades') || tabs.includes(tabOf(a)));
   for (const [i, a] of powers.entries()) {
     progress(`Habilidades: ${i + 1} de ${powers.length}`);
     const old = theirPowers.find((d) => d.id === map.get(a.id));
@@ -81,6 +82,7 @@ export async function run(source, target, { tabs, update, seesHidden }, getImage
   progress('Ligando tudo…');
   for (const { table, row, old } of written) {
     const changes = { description: remap(row.description, map, known) };
+    if (table === 'abilities' && row.parent_id && map.has(row.parent_id)) changes.parent_id = map.get(row.parent_id);
     if (table === 'entries') {
       Object.assign(changes, { sheet: remap(row.sheet ?? {}, map, known), race_id: map.get(row.race_id) ?? old?.race_id ?? null, clan_id: map.get(row.clan_id) ?? old?.clan_id ?? null });
     }

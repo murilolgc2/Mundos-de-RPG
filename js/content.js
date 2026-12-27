@@ -1,12 +1,13 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ORIGIN_KINDS, POWERS, clanIds, clanType, affiliations, excerpt, summary } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, clanIds, clanType, affiliations, excerpt, summary } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
 import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, canTransform, formCount, MAX_FORMS } from './rules.js';
 import { openDialog } from './dialog.js';
+import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
 import { upload, removeImages, urls } from './images.js';
 import { buildTargets, attach, encode, decode, plain, linkify } from './mention.js';
@@ -17,22 +18,23 @@ import { dateFields } from './stories.js';
 import { thumb, cropFields, bindCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-export const TYPES = ['Passivo', 'Suporte', 'Controle', 'Ataque'];
+const slug = (type) => fold(type).replace(/[^a-z]/g, '');
+let branch = 'magia';
 let typeFilter = '';
-let originFilter = null;
 const kindFilter = {};
 const searches = {};
 const shownForm = new Map(); // em que forma cada um está sendo visto (0 é a normal)
 
 const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
-const abilityList = (list, url, canEdit, targets) => list.length ? `<ul class="abilities">${list.map((a) => a.locked
+const tagName = (a) => TAGS.find((t) => t[0] === a.tag)?.[1];
+const abilityList = (list, url, canEdit, targets, names = {}, note = () => '') => list.length ? `<ul class="abilities">${abilityTree(list).map((a) => a.locked
   ? `<li><div class="thumb"><span class="initial unknown">?</span></div><div><strong class="locked" data-locked tabindex="0">${esc(a.name)}</strong></div></li>`
-  : `<li>
+  : `<li style="margin-left:${Math.min(a.depth, 4) * 22}px">
   <div class="thumb">${thumb(url(a.image_path), a.name, a.crop)}</div>
-  <div><strong>${esc(a.name)}</strong> <span class="tag ${a.type.toLowerCase()}">${a.type}</span>${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
-  <p>${linkify(esc(a.description), targets)}</p></div>
-  ${canEdit(a) ? `<button class="ghost" data-ability="${a.id}">Editar</button>` : ''}</li>`).join('')}</ul>`
+  <div><strong>${esc(a.name)}</strong> <span class="tag ${slug(a.type)}">${a.type}</span>${tagName(a) ? ` <span class="tag">${tagName(a)}</span>` : ''}${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${names[a.parent_id] ? ` <span class="tag">de ${esc(names[a.parent_id])}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
+  <p>${linkify(esc(a.description), targets)}</p>${note(a)}</div>
+  ${canEdit(a) ? `<div class="row">${holds(a) ? `<button class="ghost" data-child="${a.id}">+ Dentro</button>` : ''}<button class="ghost" data-ability="${a.id}">Editar</button></div>` : ''}</li>`).join('')}</ul>`
   : '<p class="muted">Nenhuma habilidade ainda.</p>';
 
 export async function content(ctx) {
@@ -53,6 +55,10 @@ export async function content(ctx) {
   const calendar = readCalendar(found.calendar);
   const prose = (text) => linkify(rich(text), targets);
   const label = findSection(section)[1];
+  // Elementos, artes e profissões voltam para a aba das aprendidas.
+  const hiddenTab = HIDDEN.some((h) => h[0] === section);
+  const backTo = hiddenTab ? `#/rpg/${found.id}/aprendidas` : base;
+  const names = Object.fromEntries(abilities.map((a) => [a.id, a.name]));
   const entry = item && entries.find((e) => e.id === item && e.kind === section);
   const byId = Object.fromEntries([...stubs.filter((s) => s.kind !== 'habilidade'), ...entries].map((e) => [e.id, e]));
   const person = !!entry && PEOPLE.includes(section);
@@ -65,10 +71,11 @@ export async function content(ctx) {
   const href = (e) => `#/rpg/${found.id}/${e.kind}/${e.id}`;
   const link = (e) => e.locked ? `<span class="locked" data-locked tabindex="0">${esc(e.name)}</span>` : `<a href="${href(e)}">${esc(e.name)}</a>`;
   const grouped = (list, empty) => list.length ? groupAbilities(list, entries).map((g) =>
-    `<h3 class="origin">${g.label}${g.entry ? `: ${link(g.entry)}` : ''}</h3>${abilityList(g.list, url, canEditAbility, targets)}`).join('') : `<p class="muted">${empty}</p>`;
+    `<h3 class="origin">${g.label}${g.entry ? ` › ${link(g.entry)}` : ''}</h3>${abilityList(g.list, url, canEditAbility, targets, names)}`).join('') : `<p class="muted">${empty}</p>`;
   const raceIds = person ? [entry.race_id, entry.sheet?.raca2_id].filter(Boolean) : [];
   const fromRace = new Set(raceIds.flatMap((id) => raceAbilities(id, byId, abilities).map((a) => a.id)));
-  const automatic = (a) => a.entry_id === entry.id || fromRace.has(a.id);
+  const trades = new Set(person ? professionIds(entry, entries) : []);
+  const automatic = (a) => a.entry_id === entry.id || fromRace.has(a.id) || trades.has(a.entry_id);
 
   const typed = TYPED[section];
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), relations.filter((r) => byId[r.person_id] && byId[r.relative_id]), byId);
@@ -96,28 +103,34 @@ export async function content(ctx) {
   const search = `<input type="search" class="search" data-search placeholder="Pesquisar em ${esc(label)}" aria-label="Pesquisar em ${esc(label)}" value="${esc(searches[section])}">`;
   const sources = entries.filter((e) => ORIGIN_KINDS.includes(e.kind) && can.edit(e));
   const power = POWERS[section];
-  const elements = (row) => (row.sheet?.elementos ?? []).map((id) => byId[id]).filter(Boolean).map(link).join(', ');
+  const elements = (row) => (row.sheet?.elementos ?? []).map((id) => byId[id] ? link(byId[id]) : names[id] ? esc(names[id]) : '').filter(Boolean).join(', ');
   // Magias, estilos e afins: a principal primeiro, depois as partes dela.
   const rankPower = (e) => `${byId[e.sheet?.origem_id]?.name ?? e.name}\u0000${byId[e.sheet?.origem_id] ? e.name : ''}`;
   const powerLabel = (e) => !power?.sub ? power?.top ?? '' : e.sheet?.origem_id ? `${power.sub}${byId[e.sheet.origem_id] ? ` de ${byId[e.sheet.origem_id].name}` : ''}` : power.top;
 
   let html;
-  if (section === 'habilidades') {
-    const kinds = [...new Set(abilities.map((a) => entries.find((e) => e.id === a.entry_id)?.kind ?? ''))];
-    if (!kinds.includes(originFilter)) originFilter = null;
-    const shown = abilities.filter((a) => (!typeFilter || a.type === typeFilter)
-      && (originFilter === null || (entries.find((e) => e.id === a.entry_id)?.kind ?? '') === originFilter));
-    html = `<div class="head"><h1>Habilidades</h1>${can.create('habilidades') || sources.length ? '<button data-new-ability>+ Nova habilidade</button>' : ''}</div>
-      <div class="row filters">${['', ...TYPES].map((t) => `<button class="ghost" data-filter="${t}" aria-pressed="${t === typeFilter}">${t || 'Todas'}</button>`).join('')}</div>
+  if (section === 'aprendidas') {
+    html = learnedHtml({ branch, entries, abilities, base: `#/rpg/${found.id}`, url, can, search,
+      list: (items) => abilityList(items, url, canEditAbility, targets, names), grouped, link });
+  } else if (section === 'geneticas') {
+    const blood = (a) => a.category === 'genetica' || ['racas', 'clas'].includes(entries.find((e) => e.id === a.entry_id)?.kind);
+    const shown = abilities.filter((a) => blood(a) && (!typeFilter || a.type === typeFilter));
+    const linked = (a) => {
+      const who = entries.filter((e) => (e.sheet?.habilidades ?? []).includes(a.id));
+      return who.length ? `<p><small>Ligada a: ${who.map(link).join(', ')}</small></p>` : '';
+    };
+    const groups = groupAbilities(shown, entries);
+    html = `<div class="head"><h1>Habilidade Genética</h1>${can.create('habilidades') ? '<button data-new-ability="genetica">+ Nova habilidade genética</button>' : ''}</div>
+      <div class="row filters">${['', ...ABILITY_TYPES].map((t) => `<button class="ghost" data-filter="${t}" aria-pressed="${t === typeFilter}">${t || 'Todas'}</button>`).join('')}</div>
       ${search}
-      <label class="filters">Origem<select data-origin><option value="*">Todas</option>${kinds.map((k) => `<option value="${k}" ${k === originFilter ? 'selected' : ''}>${originLabel(k)}</option>`).join('')}</select></label>
-      ${grouped(shown, 'Nenhuma habilidade ainda.')}`;
+      ${groups.map((g) => `<h3 class="origin">${g.label}${g.entry ? ` › ${link(g.entry)}` : ''}</h3>${abilityList(g.list, url, canEditAbility, targets, names, linked)}`).join('') || '<p class="muted">Nenhuma habilidade genética ainda.</p>'}`;
   } else if (item) {
     if (!entry) html = `<h1>Ficha não encontrada</h1><a href="${base}">Voltar para ${label}</a>`;
     else {
       const player = section === 'personagens';
       const editable = can.edit(entry);
-      const count = person ? formCount(entry, byId) : 1;
+      const gifts = person ? abilities.filter((a) => a.type === 'Transformação' && (automatic(a) || picked.has(a.id)) && !fromRace.has(a.id)).length : 0;
+      const count = person ? formCount(entry, byId, gifts) : 1;
       const form = Math.min(shownForm.get(entry.id) ?? 0, count - 1);
       const formTitle = (i) => i === 1 ? entry.sheet?.transf_titulo : i > 1 ? entry.sheet?.formas_titulos?.[i - 2] : '';
       const formImage = (i) => i === 1 ? entry.alt_image_path : i > 1 ? entry.form_images?.[i - 2] : null;
@@ -136,14 +149,15 @@ export async function content(ctx) {
       const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>` : ''}${section === 'npcs' ? `${races}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
+        ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
         ${elements(entry) ? `<p><strong><em>Elementos:</em></strong> ${elements(entry)}</p>` : ''}` : ''}`;
-      const choose = editable && !NO_TRAITS.includes(section) ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
+      const choose = editable && !NO_TRAITS.includes(section) && section !== 'profissoes' ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
       const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${power?.one ?? 'habilidade'}</button>` : '';
       const buttons = editable ? `<div class="row">${choose}${create}</div>` : '';
       const listed = person ? abilities.filter((a) => automatic(a) || picked.has(a.id)) : abilities.filter((a) => a.entry_id === entry.id || picked.has(a.id));
       const lockedPowers = stubs.filter((s) => s.kind === 'habilidade' && picked.has(s.id));
       const traits = NO_TRAITS.includes(section) ? '' : `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
-        ${person ? grouped(listed, lockedPowers.length ? '' : 'Nenhuma habilidade ainda.') : abilityList(listed, url, canEditAbility, targets)}${lockedPowers.length ? abilityList(lockedPowers, url, canEditAbility, targets) : ''}`;
+        ${person ? grouped(listed, lockedPowers.length ? '' : 'Nenhuma habilidade ainda.') : abilityList(listed, url, canEditAbility, targets, names)}${lockedPowers.length ? abilityList(lockedPowers, url, canEditAbility, targets) : ''}`;
       const gear = section === 'npcs' ? equipment(entry).map((id) => byId[id]).filter(Boolean) : [];
       const bag = section === 'npcs' ? String(entry.sheet?.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean) : [];
       const kit = gear.length || bag.length ? `<h2>Equipamentos</h2><ul>${gear.map((g) => `<li>${link(g)} <small>${originLabel('armas', g)}</small></li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
@@ -188,7 +202,7 @@ export async function content(ctx) {
         can.manager && editable ? '<button class="ghost" data-access>Dar acesso</button>' : '',
         can.remove(entry) ? '<button class="danger" data-delete>Apagar</button>' : '',
       ].join('');
-      html = `<div class="head"><a href="${base}">‹ ${label}</a><div class="row end">${top}</div></div>${forms}
+      html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${chapters}${events}${traits}</article>`
@@ -201,12 +215,12 @@ export async function content(ctx) {
     // Evoluções e subdivisões ficam dentro da raça principal; a lista só as mostra na pesquisa.
     const nested = (e) => section === 'racas' && entries.some((p) => p.id === e.sheet?.origem_id);
     const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
-    const loose = ABILITY_CATEGORIES.some((c) => c[0] === section) ? abilities.filter((a) => a.category === section) : null;
+    const loose = ['dadivas', 'maldicoes'].includes(section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
       ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
         <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
-      ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra ${power?.sub ? `a ${power.top.toLowerCase()} ou uma parte dela` : 'a ficha de origem'}.</p>${grouped(loose, '')}` : ''}`;
+      ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra a ${power.top.toLowerCase()} ou uma parte dela.</p>${grouped(loose, '')}` : ''}`;
   }
 
   function bind(root, refresh) {
@@ -229,14 +243,59 @@ export async function content(ctx) {
         : typed ? [[typed[0], 'Tipo', typed[1]], ...(section === 'clas' ? [['succession', 'Sucessão', SYSTEMS]] : [])] : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
-    // Na aba Habilidades dá para escolher a origem entre as fichas que o usuário pode editar.
-    // Toda habilidade nova tem uma origem; as antigas sem origem podem continuar assim.
-    const origins = (row) => [...(row ? (can.create('habilidades') ? [['', 'Sem origem']] : []) : [['', 'Escolha a origem']]), ...entries.filter((e) => (ORIGIN_KINDS.includes(e.kind) && can.edit(e)) || e.id === row?.entry_id).map((e) => [e.id, `${originLabel(e.kind, e)}: ${e.name}`])];
-    const editAbility = (row) => form(root, refresh, {
-      table: 'abilities', row, image: row && url(row.image_path), title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row, targets,
-      defaults: { rpg_id: found.id, entry_id: entry?.id ?? null, category: ABILITY_CATEGORIES.some((c) => c[0] === section) ? section : '' }, owner: can.seesHidden,
-      selects: [['type', 'Tipo', TYPES.map((t) => [t, t])], ...(power && entry ? [] : [['category', 'Categoria', [['', 'Nenhuma'], ...ABILITY_CATEGORIES]]]), ...(section === 'habilidades' ? [['entry_id', 'Origem', origins(row)]] : [])], done: refresh, needOrigin: section === 'habilidades' && !row,
-    });
+    // A origem sai das fichas que a pessoa pode editar; a genética não precisa de uma.
+    const origins = (row) => [['', 'Sem ficha de origem'], ...entries.filter((e) => (ORIGIN_KINDS.includes(e.kind) && can.edit(e)) || e.id === row?.entry_id)
+      .map((e) => [e.id, `${originLabel(e.kind, e)} › ${e.name}`])];
+    const editAbility = (row, preset = {}) => {
+      const fixed = preset.entry_id ?? (row ? null : entry?.id) ?? null;
+      const defaults = { rpg_id: found.id, type: 'Passivo', ...preset, entry_id: fixed, category: preset.category ?? (POWERS[section] ? section : '') };
+      const inside = (a, id, seen = new Set()) => !!a && !seen.has(a.id) && seen.add(a.id) && (a.id === id || inside(abilities.find((p) => p.id === a.parent_id), id, seen));
+      // O que dá para escolher muda com a origem e a categoria.
+      const parents = abilities.filter((a) => holds(a) && !(row && inside(a, row.id)));
+      const linkable = entries.filter((e) => ['racas', ...PEOPLE].includes(e.kind) && can.edit(e));
+      form(root, refresh, {
+        table: 'abilities', row, image: row && url(row.image_path), title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row, targets, defaults, owner: can.seesHidden,
+        selects: [['type', 'Tipo', ABILITY_TYPES.map((t) => [t, t])], ['entry_id', 'Origem', origins(row)], ['category', 'Categoria', [['', 'Nenhuma'], ...ABILITY_CATEGORIES]],
+          ['tag', 'Etiqueta', [['', 'Nenhuma'], ...TAGS.map(([v, t]) => [v, t])]], ['parent_id', 'Dentro de', [['', 'Direto na origem'], ...parents.map((a) => [a.id, a.name])]]],
+        links: { list: linkable, checked: new Set(linkable.filter((e) => row && (e.sheet?.habilidades ?? []).includes(row.id)).map((e) => e.id)) },
+        arrange: (el) => {
+          const paint = () => {
+            const origin = entries.find((e) => e.id === el.elements.entry_id.value);
+            const forced = origin && POWERS[origin.kind] ? origin.kind : '';
+            if (forced) el.elements.category.value = forced;
+            el.elements.category.disabled = !!forced;
+            const kind = el.elements.category.value;
+            // Habilidade de profissão usa qualquer etiqueta.
+            for (const o of el.elements.tag.options) o.hidden = o.disabled = !!o.value && kind !== 'profissoes' && TAGS.find((t) => t[0] === o.value)[2] !== kind;
+            const tagged = ['magia', 'artes-marciais', 'profissoes'].includes(kind);
+            el.elements.tag.closest('label').hidden = !tagged;
+            if (!tagged || el.elements.tag.selectedOptions[0]?.disabled) el.elements.tag.value = '';
+            for (const o of el.elements.parent_id.options) {
+              const parent = abilities.find((a) => a.id === o.value);
+              o.hidden = o.disabled = !!parent && (parent.entry_id ?? '') !== el.elements.entry_id.value;
+            }
+            if (el.elements.parent_id.selectedOptions[0]?.disabled) el.elements.parent_id.value = '';
+            el.elements.parent_id.closest('label').hidden = !tagged;
+            const links = el.querySelector('[data-links-field]');
+            if (links) links.hidden = kind !== 'genetica';
+          };
+          el.elements.entry_id.addEventListener('change', paint);
+          el.elements.category.addEventListener('change', paint);
+          paint();
+        },
+        check: (values, el) => !row && !values.entry_id && values.category !== 'genetica' ? 'Escolha a origem da habilidade (só a genética dispensa).' : '',
+        saved: async (id, el) => {
+          if (el.elements.category.value !== 'genetica') return;
+          const chosen = new Set([...el.querySelectorAll('[name=link]:checked')].map((c) => c.value));
+          for (const e of linkable) {
+            const mine = e.sheet?.habilidades ?? [];
+            if (chosen.has(e.id) === mine.includes(id)) continue;
+            await saveEntry(e, { sheet: { ...e.sheet, habilidades: chosen.has(e.id) ? [...mine, id] : mine.filter((x) => x !== id) } });
+          }
+        },
+        done: refresh,
+      });
+    };
     const write = (story, category) => editStory(root, { story, entry, category, calendar, targets, canHide: can.seesHidden, done: refresh });
     click('[data-new-story]', (el) => write(null, el.dataset.newStory));
     click('[data-story]', (el) => write(stories.find((s) => s.id === el.dataset.story)));
@@ -248,7 +307,7 @@ export async function content(ctx) {
     click('[data-part]', () => form(root, refresh, { table: 'entries', row: null, targets, title: `${power.sub} de ${entry.name}`,
       defaults: { rpg_id: found.id, kind: section, sheet: { origem_id: entry.id, origem_tipo: 'subdivisao' } }, owner: can.seesHidden, selects: [],
       done: (id) => { location.hash = `${base}/${id}`; } }));
-    click('[data-links]', () => editLinks(root, entry, entries, refresh));
+    click('[data-links]', () => editLinks(root, entry, entries, abilities, refresh));
     click('[data-equipment]', () => editEquipment(root, entry, entries, refresh));
     click('[data-edit-forms]', () => editForms(root, entry, byId, can.manager || section === 'npcs', refresh));
     click('[data-show-form]', (el) => { shownForm.set(entry.id, Number(el.dataset.showForm)); refresh(); });
@@ -265,8 +324,6 @@ export async function content(ctx) {
       apply();
     }
     paintNames(root);
-    const origin = root.querySelector('[data-origin]');
-    if (origin) origin.onchange = () => { originFilter = origin.value === '*' ? null : origin.value; refresh(); };
     click('[data-new]', () => editEntry(null));
     // Nova raça a partir desta: já começa com as mesmas regras de idade e sexo.
     click('[data-derive]', (el) => {
@@ -292,7 +349,11 @@ export async function content(ctx) {
       });
     });
     click('[data-edit]', () => editEntry(entry));
-    click('[data-new-ability]', () => editAbility(null));
+    click('[data-new-ability]', (el) => editAbility(null, { ...(el.dataset.newAbility ? { category: el.dataset.newAbility } : {}), ...(el.dataset.origin ? { entry_id: el.dataset.origin, category: entries.find((e) => e.id === el.dataset.origin).kind } : {}) }));
+    click('[data-child]', (el) => { const parent = abilities.find((a) => a.id === el.dataset.child); editAbility(null, { entry_id: parent.entry_id, category: parent.category, parent_id: parent.id, tag: parent.tag === 'livre' ? 'feitico' : 'tecnica' }); });
+    click('[data-branch]', (el) => { branch = el.dataset.branch; refresh(); });
+    click('[data-new-power]', (el) => form(root, refresh, { table: 'entries', row: null, targets, title: `Novo: ${findSection(el.dataset.newPower)[1]}`,
+      defaults: { rpg_id: found.id, kind: el.dataset.newPower }, owner: can.seesHidden, selects: [], done: (id) => { location.hash = `#/rpg/${found.id}/${el.dataset.newPower}/${id}`; } }));
     click('[data-ability]', (el) => editAbility(abilities.find((a) => a.id === el.dataset.ability)));
     click('[data-kind]', (el) => { kindFilter[section] = el.dataset.kind; refresh(); });
     tree?.bind(root, refresh);
@@ -302,7 +363,7 @@ export async function content(ctx) {
       const { data, error } = await db.from('entries').delete().eq('id', entry.id).select('id');
       if (error || !data.length) return toast('Não foi possível apagar.');
       await removeImages([entry.image_path, entry.alt_image_path, entry.map_path, ...(entry.form_images ?? []), ...own.map((a) => a.image_path)]);
-      location.hash = base;
+      location.hash = backTo;
     });
   }
   return { html, bind };
@@ -380,7 +441,7 @@ function readEvent(el, calendar) {
 }
 
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, needOrigin, morphs, altImage, calendar, targets }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -394,6 +455,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${cropFields()}
+    ${links ? `<fieldset data-links-field hidden><legend>Raças e personagens que têm esta habilidade</legend>${links.list.map((e) => `<label class="check"><input type="checkbox" name="link" value="${e.id}" ${links.checked.has(e.id) ? 'checked' : ''}> ${esc(e.name)} <small class="muted">${originLabel(e.kind, e)}</small></label>`).join('') || '<p class="muted">Nada para ligar ainda.</p>'}</fieldset>` : ''}
     ${morphs ? `<label data-morph hidden>${row?.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada (raça metamorfa)'}<input name="alt_image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${altImage ? `<img class="alt-preview" src="${esc(altImage)}" alt="">` : ''}</label>` : ''}
     ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
     ${owner && !askVisible ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
@@ -405,6 +467,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   dialog.addEventListener('close', () => dialog.remove());
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);
+  arrange?.(el);
   const morph = el.querySelector('[data-morph]');
   if (morph) {
     const check = () => { morph.hidden = !morphs(el.elements.race_id?.value || row?.race_id); };
@@ -446,7 +509,8 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       if (typeof when === 'string') return toast(when);
       values.sheet = { ...(row?.sheet ?? {}), ...when };
     }
-    if (needOrigin && !values.entry_id) return toast('Escolha a origem da habilidade.');
+    const invalid = check?.(values, el);
+    if (invalid) return toast(invalid);
     if (table === 'entries' && el.elements.parte_de) values.sheet = { ...(row?.sheet ?? {}), origem_id: el.elements.parte_de.value, origem_tipo: el.elements.parte_de.value ? 'subdivisao' : '' };
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';
@@ -468,6 +532,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       if (!data.length) throw new Error('Outra pessoa alterou isto. Copie seu texto, feche e abra de novo.');
       if (sent && row?.image_path) await removeImages([row.image_path]);
       if (sentAlt && row?.alt_image_path) await removeImages([row.alt_image_path]);
+      await saved?.(data[0].id, el);
       dialog.close();
       done(data[0].id);
     } catch (err) {

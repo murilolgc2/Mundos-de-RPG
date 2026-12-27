@@ -2,7 +2,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
-import { clanIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, POWERS } from './lib.js';
+import { clanIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, holds, POWERS } from './lib.js';
 import { saveEntry } from './vitals.js';
 import { leaderProblem, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
@@ -15,7 +15,7 @@ const chosenOf = (form, name) => [...form.querySelectorAll(`[name="${name}"]:che
 const clean = (sheet) => Object.fromEntries(Object.entries(sheet).filter(([, v]) => v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
 
 // Vários clãs, famílias e afiliações. O que o usuário não enxerga continua ligado.
-export function editLinks(root, entry, entries, done) {
+export function editLinks(root, entry, entries, abilities, done) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const clans = entries.filter((e) => e.kind === 'clas');
   const groups = entries.filter((e) => e.kind === 'afiliacoes');
@@ -23,19 +23,22 @@ export function editLinks(root, entry, entries, done) {
   const joined = affiliations(entry);
   const unseenClans = mine.filter((id) => !byId[id]);
   const unseenAfils = joined.filter((a) => !byId[a.id]);
-  // Um elemento é uma magia maior ou uma sub-magia.
-  const magics = entries.filter((e) => e.kind === 'magia');
-  const tops = magics.filter((m) => !byId[m.sheet?.origem_id]);
+  // Um elemento é um elemento cadastrado ou uma magia livre que tem magias dentro.
+  const inner = abilities.filter((a) => a.category === 'magia' && holds(a) && abilities.some((c) => c.parent_id === a.id));
+  const magics = [...entries.filter((e) => e.kind === 'magia'), ...inner];
   const elements = entry.sheet?.elementos ?? [];
   const unseenElements = elements.filter((id) => !magics.some((m) => m.id === id));
-  const element = (m, label) => check('elemento', m.id, elements.includes(m.id), label);
+  const trades = entries.filter((e) => e.kind === 'profissoes');
+  const myTrades = professionIds(entry, entries);
+  const unseenTrades = myTrades.filter((id) => !trades.some((t) => t.id === id));
   const dialog = openDialog(root, `<form><h2>Clãs, afiliações e elementos</h2>
     <fieldset><legend>Clãs e famílias</legend>${clans.map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
     <label>Clã que aparece antes do nome<select name="nome_cla"></select></label>
     <label>Família que aparece depois do nome<select name="nome_familia"></select></label>
     <fieldset><legend>Afiliações</legend>${groups.map((g) => { const a = joined.find((x) => x.id === g.id); return `<div class="affiliation">${check('afil', g.id, !!a, esc(g.name))}
       <input aria-label="Cargo em ${esc(g.name)}" placeholder="Cargo" maxlength="80" name="cargo_${g.id}" value="${esc(a?.cargo)}"></div>`; }).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
-    <fieldset><legend>Elementos</legend>${tops.map((m) => element(m, `<strong>${esc(m.name)}</strong>`) + magics.filter((s) => s.sheet?.origem_id === m.id).map((s) => element(s, `${esc(s.name)} <small class="muted">de ${esc(m.name)}</small>`)).join('')).join('') || '<p class="muted">Cadastre as magias maiores na aba Magia.</p>'}</fieldset>
+    <fieldset><legend>Elementos</legend>${magics.map((m) => check('elemento', m.id, elements.includes(m.id), esc(m.name))).join('') || '<p class="muted">Cadastre os elementos em Habilidades aprendidas.</p>'}</fieldset>
+    <fieldset><legend>Profissões</legend>${trades.map((t) => check('profissao', t.id, myTrades.includes(t.id), esc(t.name))).join('') || '<p class="muted">Cadastre as profissões em Habilidades aprendidas.</p>'}</fieldset>
     ${ACTIONS}</form>`, async (el) => {
     const picked = [...chosenOf(el, 'clan'), ...unseenClans];
     const nomeCla = el.elements.nome_cla.value;
@@ -47,7 +50,9 @@ export function editLinks(root, entry, entries, done) {
     if (problem) { toast(problem); return false; }
     const sheet = clean({ ...entry.sheet, clas: picked.filter((id) => id !== main), nome_cla: nomeCla, nome_familia: nomeFamilia,
       afil_id: afils[0]?.id, afil_cargo: afils[0]?.cargo, afils: afils.slice(1),
-      elementos: [...chosenOf(el, 'elemento'), ...unseenElements] });
+      elementos: [...chosenOf(el, 'elemento'), ...unseenElements], profissoes: [...chosenOf(el, 'profissao'), ...unseenTrades] });
+    // A lista passa a valer no lugar da escolha única da ficha.
+    delete sheet.prof_id;
     if (!main) delete sheet.lideranca;
     if (!await saveEntry(entry, { sheet, clan_id: main })) return false;
     done();
@@ -81,7 +86,7 @@ export function chooseOrigin(root, entry, groups, entries, done) {
         const habilidades = [...new Set([...(old.sheet?.habilidades ?? []), ...moved])];
         if (!await saveEntry(old, { sheet: { ...old.sheet, habilidades } })) return false;
       }
-      const { data, error } = await db.from('abilities').update({ entry_id: entry.id }).in('id', moved).select('id');
+      const { data, error } = await db.from('abilities').update({ entry_id: entry.id, parent_id: null }).in('id', moved).select('id');
       if (error || data.length !== moved.length) { toast('Não foi possível trazer todas.'); return false; }
     }
     done();
