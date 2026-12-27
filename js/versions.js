@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.20.0', date: '2026-12-27', title: 'Tios, raças metamorfas e lista de raças', changes: [
+    'Na árvore genealógica dá para marcar tio e tia.',
+    'Se a raça é metamorfa, a criação e a edição de NPCs e personagens aceitam a segunda imagem.',
+    'Evoluções e subdivisões ficam dentro da raça principal; a pesquisa ainda as encontra.',
+  ] },
   { version: '0.19.0', date: '2026-12-27', title: 'Magias, estilos, armas, dádivas e elementos', changes: [
     'A origem de uma habilidade só pode ser raça, clã ou família, personagem, NPC, equipamento, magia, arte marcial, combate armado ou dádiva/maldição.',
     'Magia maior com sub-magias, estilo maior com subdivisões, gênero de arma e dádiva superior: o que nasce neles ganha a categoria sozinho.',

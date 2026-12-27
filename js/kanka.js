@@ -81,7 +81,7 @@ const ROLE_WORDS = [
   [/^(husband|marido|esposo)$/, 'esposo'], [/^(wife|esposa)$/, 'esposa'], [/^(lover|amante)$/, 'amante'],
   [/^(father|pai)( adotivo| adoptive)?$|^(adoptive|adopted) father$/, 'pai'], [/^(mother|mãe|mae)( adotiva)?$|^(adoptive|adopted) mother$/, 'mae'],
   [/^(son|filho)( adotivo)?$|^(adoptive|adopted) son$/, 'filho'], [/^(daughter|filha)( adotiva)?$|^(adoptive|adopted) daughter$/, 'filha'],
-  [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'], [/^(brother|irmão|irmao)$/, 'irmao'], [/^(sister|irmã|irma)$/, 'irma'],
+  [/^(uncle|tio)$/, 'tio'], [/^(aunt|tia)$/, 'tia'], [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'], [/^(brother|irmão|irmao)$/, 'irmao'], [/^(sister|irmã|irma)$/, 'irma'],
   [/^(creator|criador|criadora)$/, 'criador'], [/^(creation|criação|criacao)$/, 'criacao'],
 ];
 export const familyRole = (text) => {

@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
-import { ROLES, COUPLE, SIBLING, CREATION, kinship, generations, parentEdges, creationEdges, reach } from './family.js';
+import { ROLES, COUPLE, SIBLING, UNCLE, CREATION, kinship, generations, parentEdges, creationEdges, reach } from './family.js';
 import { clanIds } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { openDialog } from './dialog.js';
@@ -46,7 +46,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
           <button type="button" data-focus="${id}">${thumb(url(byId[id].image_path), byId[id].name, byId[id].crop)}
           <strong>${fullName(byId[id], byId, url)}${byId[id].sheet?.estado === 'morto' ? ' †' : ''}</strong>${titles[id] ? `<em>${titles[id]}</em>` : ''}<small>${id === focus ? 'Em foco' : labels[id] ?? 'Sem parentesco direto'}</small></button>
           <a href="${href(byId[id])}">Abrir ficha</a></div>`).join('')}</div>`).join('')}</div></div>
-      <p class="muted legend"><span class="l-child">Filhos e irmãos</span><span class="l-adopted">Adoção</span><span class="l-wed">Casal</span><span class="l-ex">Ex-casal</span><span class="l-lover">Amante</span><span class="l-cousin">Primos informados</span><span class="l-sib">Irmãos marcados</span><span class="l-creation">Criador e criação</span></p>
+      <p class="muted legend"><span class="l-child">Filhos e irmãos</span><span class="l-adopted">Adoção</span><span class="l-wed">Casal</span><span class="l-ex">Ex-casal</span><span class="l-lover">Amante</span><span class="l-cousin">Primos informados</span><span class="l-sib">Irmãos marcados</span><span class="l-uncle">Tios marcados</span><span class="l-creation">Criador e criação</span></p>
       <h3 class="origin">Parentes de ${esc(byId[focus].name)}</h3>
       ${relatives.length ? `<ul class="relatives">${relatives.map(([id, label]) => `<li><strong>${label}</strong> <a href="${href(byId[id])}">${esc(byId[id].name)}</a>${titles[id] ? ` <span class="tag">${titles[id]}</span>` : ''}</li>`).join('')}</ul>` : '<p>Nenhum parentesco conhecido.</p>'}</section>`;
   }
@@ -82,6 +82,9 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     }).concat(creationEdges(known).map((e) => {
       const a = box(e.parent); const b = box(e.child);
       return a && b ? `<path class="creation" d="M${a.x} ${a.bottom}C${a.x} ${a.bottom + 24} ${b.x} ${b.top - 24} ${b.x} ${b.top}"/>` : '';
+    }), known.filter((r) => UNCLE.includes(r.role)).map((r) => {
+      const a = box(r.relative_id); const b = box(r.person_id);
+      return a && b ? `<path class="uncle" d="M${a.x} ${a.bottom}C${a.x} ${a.bottom + 24} ${b.x} ${b.top - 24} ${b.x} ${b.top}"/>` : '';
     }), known.filter((r) => COUPLE.includes(r.role) || SIBLING.includes(r.role) || r.degree).map((r) => {
       let a = box(r.person_id); let b = box(r.relative_id);
       if (!a || !b) return '';
@@ -135,7 +138,7 @@ export function editFamily(root, entry, entries, known, refresh) {
       <label>Quem<select name="relative" required></select></label>
       <label data-degree>Grau do primo<select name="degree">${[1, 2, 3, 4, 5, 6].map((d) => `<option value="${d}">${d}º grau</option>`).join('')}</select></label>
       <label class="check" data-adopted><input type="checkbox" name="adopted"> Por adoção (adotivo ou adotiva)</label></fieldset>
-    <p class="muted">Irmãos, avós, tios e primos aparecem sozinhos quando os pais estão cadastrados; sem os pais, marque o irmão direto. A criação não entra na sucessão, a não ser que seja a única viva da linhagem.</p>
+    <p class="muted">Irmãos, avós, tios e primos aparecem sozinhos quando os pais estão cadastrados; sem os pais, marque direto o irmão, o tio ou o primo. A criação não entra na sucessão, a não ser que seja a única viva da linhagem.</p>
     <div class="row end actions"><button type="button" class="ghost" data-cancel>Fechar</button><button data-save>Adicionar</button></div></form>`, async (el) => {
     const role = el.elements.role.value;
     const cousin = role.startsWith('prim');
@@ -143,7 +146,7 @@ export function editFamily(root, entry, entries, known, refresh) {
     const relative = el.elements.relative.value;
     if (!relative) { toast('Escolha a pessoa.'); return false; }
     const { data, error } = await db.from('relations').insert({ rpg_id: entry.rpg_id, person_id: entry.id, relative_id: relative, role,
-      adopted: !cousin && !couple && !SIBLING.includes(role) && !CREATION.includes(role) && el.elements.adopted.checked, degree: cousin ? Number(el.elements.degree.value) : null }).select('*');
+      adopted: !cousin && !couple && !UNCLE.includes(role) && !SIBLING.includes(role) && !CREATION.includes(role) && el.elements.adopted.checked, degree: cousin ? Number(el.elements.degree.value) : null }).select('*');
     if (error) { toast('Não foi possível adicionar. Você precisa ser o criador de um dos dois ou o dono do RPG.'); return false; }
     rows.push(...data);
     changed = true;
@@ -158,15 +161,18 @@ export function editFamily(root, entry, entries, known, refresh) {
     const couple = COUPLE.includes(role);
     const sibling = SIBLING.includes(role);
     const creation = CREATION.includes(role);
-    el.querySelector('[data-adopted]').hidden = cousin || couple || sibling || creation;
+    const uncle = UNCLE.includes(role);
+    el.querySelector('[data-adopted]').hidden = cousin || couple || sibling || creation || uncle;
     const edges = parentEdges(rows);
     const group = (r) => COUPLE.includes(r.role) ? 1 : CREATION.includes(r.role) ? 2 : 0;
     // Cada par tem uma ligação de família, uma de casal e uma de criação. Ninguém é pai de um antepassado nem criador do próprio criador.
     const blocked = new Set(rows.filter((r) => group(r) === group({ role }))
       .flatMap((r) => r.person_id === entry.id ? [r.relative_id] : r.relative_id === entry.id ? [r.person_id] : []));
     if (!cousin && !couple && !sibling && !creation) for (const id of (role === 'pai' || role === 'mae' ? reach(edges, entry.id, 'parent', 'child') : reach(edges, entry.id)).keys()) blocked.add(id);
+    // Um antepassado ou descendente direto não é tio.
+    if (uncle) for (const id of reach(edges, entry.id, 'parent', 'child').keys()) blocked.add(id);
     if (creation) for (const id of (role === 'criador' ? reach(creationEdges(rows), entry.id, 'parent', 'child') : reach(creationEdges(rows), entry.id)).keys()) blocked.add(id);
-    const excluded = ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao'].includes(role) ? 'f' : role === 'amante' || creation ? null : 'm';
+    const excluded = ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao', 'tio'].includes(role) ? 'f' : role === 'amante' || creation ? null : 'm';
     const list = entries.filter((p) => p.id !== entry.id && (person(p) || (creation && ['racas', 'bestiario'].includes(p.kind)))
       && !blocked.has(p.id) && (!excluded || p.sheet?.sexo !== excluded));
     el.elements.relative.innerHTML = `<option value="">${list.length ? 'Escolha' : 'Ninguém disponível'}</option>${list.map((p) => `<option value="${p.id}">${esc(p.name)} (${KIND[p.kind]})</option>`).join('')}`;

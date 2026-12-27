@@ -195,10 +195,12 @@ export async function content(ctx) {
   } else {
     const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
     if (power) list.sort((a, b) => rankPower(a).localeCompare(rankPower(b)));
+    // Evoluções e subdivisões ficam dentro da raça principal; a lista só as mostra na pesquisa.
+    const nested = (e) => section === 'racas' && entries.some((p) => p.id === e.sheet?.origem_id);
     const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
     const loose = ABILITY_CATEGORIES.some((c) => c[0] === section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
-      ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}">
+      ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
         <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
       ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra ${power?.sub ? `a ${power.top.toLowerCase()} ou uma parte dela` : 'a ficha de origem'}.</p>${grouped(loose, '')}` : ''}`;
@@ -211,6 +213,9 @@ export async function content(ctx) {
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
       races: entries.filter((e) => e.kind === 'racas'), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
       powers: entries.filter((e) => e.kind === section),
+      // Raça metamorfa pede uma segunda imagem já na criação.
+      morphs: PEOPLE.includes(section) ? (raceId) => canTransform({ race_id: raceId, sheet: row?.sheet }, byId) : null,
+      altImage: row && url(row.alt_image_path),
       selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
         .map(([key, text, kind]) => {
           const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
@@ -251,7 +256,7 @@ export async function content(ctx) {
       const apply = () => {
         const term = fold(box.value);
         searches[section] = box.value;
-        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = !fold(el.textContent).includes(term); });
+        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !fold(el.textContent).includes(term) : 'nested' in el.dataset; });
       };
       box.oninput = apply;
       apply();
@@ -322,7 +327,7 @@ const originFields = (data, races, selfId) => {
 };
 const raceFields = (data = {}, races = [], selfId) => `${originFields(data, races, selfId)}<fieldset><legend>Regras da raça</legend>
   <label>Idade máxima (em anos)<input name="idade_max" type="number" min="1" step="1" value="${esc(data.idade_max)}"></label>
-  <label class="check"><input type="checkbox" name="transforma" ${data.transforma === '1' ? 'checked' : ''}> Transformador (tem forma transformada)</label>
+  <label class="check"><input type="checkbox" name="transforma" ${data.transforma === '1' ? 'checked' : ''}> Metamorfa ou transformadora (tem uma segunda forma)</label>
   <label class="check"><input type="checkbox" name="imortal" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
@@ -371,7 +376,7 @@ function readEvent(el, calendar) {
 }
 
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, needOrigin, calendar, targets }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, needOrigin, morphs, altImage, calendar, targets }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -385,6 +390,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${cropFields()}
+    ${morphs ? `<label data-morph hidden>${row?.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada (raça metamorfa)'}<input name="alt_image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${altImage ? `<img class="alt-preview" src="${esc(altImage)}" alt="">` : ''}</label>` : ''}
     ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
     ${owner && !askVisible ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
     <div class="row end">${deletable ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}
@@ -395,6 +401,12 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   dialog.addEventListener('close', () => dialog.remove());
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);
+  const morph = el.querySelector('[data-morph]');
+  if (morph) {
+    const check = () => { morph.hidden = !morphs(el.elements.race_id?.value || row?.race_id); };
+    el.elements.race_id?.addEventListener('change', check);
+    check();
+  }
   dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
   const remove = dialog.querySelector('[data-remove]');
   if (remove) remove.onclick = async () => {
@@ -438,9 +450,12 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     const save = el.querySelector('[data-save]');
     save.disabled = true;
     let sent;
+    let sentAlt;
     try {
       const file = el.elements.image.files[0];
       if (file) values.image_path = sent = await upload(defaults.rpg_id, file);
+      const other = morph && !morph.hidden && el.elements.alt_image.files[0];
+      if (other) values.alt_image_path = sentAlt = await upload(defaults.rpg_id, other);
       // updated_at impede sobrescrever o que outra pessoa salvou enquanto a janela estava aberta.
       const query = row ? db.from(table).update(values).eq('id', row.id).eq('updated_at', row.updated_at)
         : db.from(table).insert({ ...defaults, ...values });
@@ -448,10 +463,11 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       if (error) throw new Error(error.code === '23505' ? saveError(error) : 'Não foi possível salvar. Tente de novo.');
       if (!data.length) throw new Error('Outra pessoa alterou isto. Copie seu texto, feche e abra de novo.');
       if (sent && row?.image_path) await removeImages([row.image_path]);
+      if (sentAlt && row?.alt_image_path) await removeImages([row.alt_image_path]);
       dialog.close();
       done(data[0].id);
     } catch (err) {
-      await removeImages([sent]);
+      await removeImages([sent, sentAlt]);
       save.disabled = false;
       toast(err.message);
     }

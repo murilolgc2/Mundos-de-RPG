@@ -39,3 +39,11 @@ test('árvore em gerações, só com quem tem ligação, sem travar em ciclo', (
   assert.deepEqual(generations(rows, ['sozinho']), [['sozinho']]);
   assert.equal(generations([r('a', 'pai', 'b'), r('b', 'pai', 'a')], ['a']).flat().length, 2);
 });
+test('tio e tia marcados à mão valem nos dois sentidos e ficam uma geração acima', () => {
+  const rows = [r('eu', 'tio', 'beto'), r('eu', 'tia', 'rosa'), r('eu', 'pai', 'joao')];
+  assert.equal(kinship(rows, 'eu', 'beto'), 'Tio');
+  assert.equal(kinship(rows, 'eu', 'rosa'), 'Tia');
+  assert.equal(kinship(rows, 'beto', 'eu'), 'Sobrinho(a)');
+  const levels = generations(rows, ['eu']);
+  assert.deepEqual(levels.map((l) => [...l].sort()), [['beto', 'joao', 'rosa'], ['eu']]);
+});
