@@ -3,7 +3,7 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { openDialog } from './dialog.js';
 import { urls } from './images.js';
-import { readCalendar, dateText, period, layout } from './dates.js';
+import { readCalendar, dateText, period, layout, eventItems, relText } from './dates.js';
 import { buildTargets, attach, encode, decode, linkify } from './mention.js';
 import { dateFields, takeDate, CATEGORIES } from './stories.js';
 
@@ -14,12 +14,18 @@ export async function timeline({ found, can }) {
   const targets = buildTargets(entries, abilities, found.id, url);
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const calendar = readCalendar(found.calendar);
-  const known = stories.filter((s) => byId[s.entry_id]);
-  const { points, items, lanes } = layout(known);
+  const known = [...stories.filter((s) => byId[s.entry_id]), ...eventItems(entries)];
+  const { points, items, lanes } = layout(known, calendar.divisor);
   const colors = 5;
   const now = calendar.hoje ? dateText(calendar.hoje, calendar) : '';
 
   const card = ({ story }, i) => {
+    if (story.event) {
+      const when = story.rel ? relText(story.rel, byId)
+        : period(story, calendar).replace(dateText({ mes: story.start_month, ano: story.start_year }, calendar), dateText({ dia: story.start_day, mes: story.start_month, ano: story.start_year }, calendar));
+      return `<a class="event k${i % colors}" href="#/rpg/${found.id}/eventos/${story.event.id}"><strong>${esc(story.title)}${story.hidden ? ' 🔒' : ''}</strong>
+        <span>${esc(when)}</span><small>Evento</small></a>`;
+    }
     const entry = byId[story.entry_id];
     const category = CATEGORIES.find((c) => c[0] === story.category)?.[1];
     return `<a class="event k${i % colors}" href="#/rpg/${found.id}/${entry.kind}/${entry.id}"><strong>${esc(story.title)}${story.hidden ? ' 🔒' : ''}</strong>
@@ -29,9 +35,9 @@ export async function timeline({ found, can }) {
   let split = -1;
   if (calendar.divisor) { split = points.findIndex((p) => p.ano < 0); if (split < 0) split = points.length; }
   const rowOf = (i) => i + 1 + (split >= 0 && i >= split ? 1 : 0);
-  const cells = points.map((p, i) => `<div class="date" style="grid-area:${rowOf(i)}/1">${esc(dateText(p, calendar))}</div>
+  const cells = points.map((p, i) => `<div class="date" style="grid-area:${rowOf(i)}/1">${p.rel ? (p.rel.quando === 'antes' ? 'antes' : 'depois') : esc(dateText(p, calendar))}</div>
     <div class="events" style="grid-area:${rowOf(i)}/${lanes + 2}">${items.map((it, n) => it.top === i ? card(it, n) : '').join('')}</div>`).join('');
-  const bars = items.map((it, n) => `<span class="bar k${n % colors}${it.top === it.bottom && it.story.end_year === null ? ' dot' : ''}" title="${esc(it.story.title)}"
+  const bars = items.map((it, n) => `<span class="bar k${n % colors}${it.top === it.bottom && (it.story.end_year ?? null) === null ? ' dot' : ''}" title="${esc(it.story.title)}"
     style="grid-column:${it.lane + 2};grid-row:${rowOf(it.top)}/${rowOf(it.bottom) + 1}"></span>`).join('');
   const divider = split >= 0 ? `<div class="divider" style="grid-row:${split + 1};grid-column:1/-1"><strong>${esc(calendar.depois)} ↑ &nbsp; ↓ ${esc(calendar.antes)}</strong>
     <div>${linkify(esc(calendar.marco), targets) || 'Marco divisor'}</div></div>` : '';
@@ -40,7 +46,7 @@ export async function timeline({ found, can }) {
       ${can.manager ? '<button class="quiet" data-calendar>Calendário e data atual</button>' : ''}</div>
     <section class="paper">${now ? `<p class="now end">▲ Momento atual: <strong>${esc(now)}</strong></p>` : ''}
       ${points.length ? `<div class="timeline" style="grid-template-columns:auto repeat(${lanes},14px) minmax(0,1fr)">${cells}${bars}${divider}</div><p class="muted">Início</p>`
-      : '<p>Nenhuma história com data ainda. Escreva uma na aba História ou na ficha de um personagem.</p>'}</section>`;
+      : '<p>Nada com data ainda. Escreva uma história com data ou crie um evento e diga quando aconteceu.</p>'}</section>`;
 
   function bind(root, refresh) {
     const button = root.querySelector('[data-calendar]');

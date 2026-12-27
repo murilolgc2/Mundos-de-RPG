@@ -1,8 +1,8 @@
 // Lê a exportação do Kanka e separa o que tem lugar no site do que fica de fora. Sem tela e sem banco.
 
 // Pasta da exportação → aba do site. O resto é listado como deixado de fora.
-export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes', locations: 'localizacao', maps: 'mapas' };
-const OTHERS = { notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', timelines: 'Linhas do tempo',
+export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes', locations: 'localizacao', maps: 'mapas', timelines: 'linhas' };
+const OTHERS = { notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', 
   conversations: 'Conversas', dice_rolls: 'Rolagens de dados', attribute_templates: 'Modelos de atributos', bookmarks: 'Atalhos', whiteboards: 'Quadros brancos' };
 const METADATA = /(^|\/)(info|campaign)\.json$|(^|\/)(settings|gallery)\//;
 
@@ -63,6 +63,7 @@ export const mentions = (text, idOf, nameOf) => String(text ?? '').replace(/\[[a
 
 // ---------- plano de importação ----------
 function guess(data) {
+  if (data.eras || (data.elements && 'calendar_id' in data)) return 'timelines';
   if (data.markers || ('grid' in data && 'location_id' in data)) return 'maps';
   if (data.characterRaces || data.characterFamilies || data.organisationMemberships) return 'characters';
   if (data.pivotMembers) return 'families';
@@ -93,6 +94,72 @@ const sex = (v) => (/^(m|male|masculino|homem|man)$/.test(fold(v)) ? 'm' : /^(f|
 const itemType = (type) => (/armadura|armor|armour|escudo|shield|elmo|helm/.test(fold(type)) ? 'armadura'
   : /artefato|artifact|reliquia|relic|amuleto|amulet|anel|ring/.test(fold(type)) ? 'artefato' : 'arma');
 const abilityType = (type) => ['Passivo', 'Suporte', 'Controle', 'Ataque'].find((t) => fold(type).startsWith(fold(t).slice(0, 5))) ?? 'Passivo';
+
+// ---------- datas e linha do tempo ----------
+const BEFORE = /(^|[^a-z])(antes|before|pre|a\.? ?c\.?|b\.?c\.?(e\.?)?)([^a-z]|$)/;
+const AFTER = /(^|[^a-z])(depois|apos|after|pos|d\.? ?c\.?|a\.?d\.?|c\.?e\.?)([^a-z]|$)/;
+export const side = (text) => (BEFORE.test(fold(text)) ? 'antes' : AFTER.test(fold(text)) ? 'depois' : null);
+// "120", "-35", "3/120", "12/03/120", "120-03-12", "Ano 40 AC". O que não for data devolve null.
+export function parseDate(text) {
+  let value = fold(text).replace(/^(ano|year)\s+/, '');
+  const mark = /\s*(a\.? ?c\.?|d\.? ?c\.?|b\.?c\.?(e\.?)?|a\.?d\.?|c\.?e\.?)$/.exec(value);
+  if (mark) value = value.slice(0, mark.index);
+  const iso = /^(-?\d{1,7})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  const slash = /^(?:(?:(\d{1,2})[/.])?(\d{1,2})[/.])?(-?\d{1,7})$/.exec(value);
+  if (!iso && !slash) return null;
+  const [dia, mes, ano] = iso ? [+iso[3], +iso[2], +iso[1]] : [+slash[1] || 0, +slash[2] || 0, +slash[3]];
+  if (mes > 12) return null;
+  const before = ano < 0 || (mark && side(mark[1]) === 'antes');
+  return { ...(mes && dia ? { dia } : {}), ...(mes ? { mes } : {}), ano: before ? -Math.abs(ano) : ano };
+}
+const signed = (date, where) => (date && where === 'antes' ? { ...date, ano: -Math.abs(date.ano) } : date);
+// "Antes da Grande Guerra" → "Grande Guerra".
+const happening = (name) => /^(?:antes|depois|ap[oó]s|before|after)\s+(?:d[aeo]s?\s+|the\s+)?(.{2,})$/i.exec(String(name ?? '').trim())?.[1];
+
+// Todas as linhas do tempo do Kanka viram uma só: primeiro o que é "antes", depois o resto.
+function merge(timelines, byEntity, names, skip) {
+  const rank = { antes: 0, null: 1, depois: 2 };
+  const groups = timelines.map((t) => ({ ...t, where: side(t.data.name) })).sort((a, b) => rank[a.where] - rank[b.where]);
+  const sequence = [];
+  const events = [];
+  let mark = '';
+  for (const { data, where } of groups) {
+    mark ||= happening(data.name) ?? '';
+    const eras = [...(data.eras ?? [])].sort((a, b) => (Number(a.start_year) || 0) - (Number(b.start_year) || 0));
+    for (const era of eras) mark ||= happening(era.name) ?? '';
+    const eraAt = (e) => { const i = eras.findIndex((x) => x.id === e.era_id); return i < 0 ? eras.length : i; };
+    const elements = [...(data.elements ?? [])].sort((a, b) => eraAt(a) - eraAt(b) || (a.position ?? 0) - (b.position ?? 0));
+    for (const element of elements) {
+      const era = eras[eraAt(element)];
+      const half = side(`${era?.name ?? ''} / ${era?.abbreviation ?? ''}`) ?? where;
+      const linked = element.entity_id ? byEntity(element.entity_id) : null;
+      let item = linked?.folder === 'events' ? linked : null;
+      const date = signed(parseDate(element.date), half) ?? item?.sheet.data ?? null;
+      if (!item) {
+        const name = String(element.name || names.get(element.entity_id) || '').trim();
+        if (!name) { skip('Itens de linha do tempo sem nome'); continue; }
+        // A ficha citada vira menção, para o evento aparecer também nela.
+        const text = [htmlToText(element.entry), linked ? `[entity:${element.entity_id}]` : ''].filter(Boolean).join('\n\n');
+        item = { key: `t${data.id}-${element.id}`, folder: 'events', kind: 'eventos', data: element, entity: {}, entityId: null, name: name.slice(0, 80), text,
+          hidden: !!data.entity?.is_private || (element.visibility_id != null && Number(element.visibility_id) !== 1), sheet: {}, links: {}, images: [] };
+        events.push(item);
+      }
+      if (element.date && !date) item.text += `\n\nData no Kanka: ${element.date}`;
+      if (date) item.sheet.data = date;
+      if (!sequence.some((s) => s.item === item)) sequence.push({ item, where: half });
+    }
+  }
+  // Sem data: fica depois do anterior da mesma parte; o primeiro, antes do próximo com data ou junto do marco.
+  sequence.forEach(({ item, where }, i) => {
+    if (item.sheet.data) return;
+    const same = (s) => (s.where ?? 'depois') === (where ?? 'depois');
+    const previous = sequence.slice(0, i).reverse().find(same);
+    const next = sequence.slice(i + 1).find((s) => same(s) && s.item.sheet.data);
+    item.links.when = previous ? { quando: 'depois', key: previous.item.key } : next ? { quando: 'antes', key: next.item.key } : { quando: where ?? 'depois', key: null };
+  });
+  const before = sequence.some((s) => s.where === 'antes' || s.item.sheet.data?.ano < 0);
+  return { events, calendar: before ? { marco: mark } : null };
+}
 
 // No Kanka a latitude cresce de baixo para cima e a longitude da esquerda para a direita, em pixels do mapa.
 export function pinPosition(latitude, longitude, width, height) {
@@ -142,7 +209,7 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
     skip('Postagens extras dentro de fichas', entity.posts?.length ?? 0);
     skip('Atributos de fichas', entity.entityAttributes?.length ?? 0);
     skip('Locais ligados a fichas', entity.entityLocations?.length ?? 0);
-    skip('Lembretes de calendário', entity.reminders?.length ?? 0);
+    if (item.folder !== 'events') skip('Lembretes de calendário', entity.reminders?.length ?? 0);
     skip('Arquivos e links anexados', entity.assets?.length ?? 0);
 
     if (item.folder === 'characters') {
@@ -172,6 +239,11 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
       const outer = (entity.parent_id && byEntity(entity.parent_id)) || (data.location_id && model('locations', data.location_id));
       if (outer?.folder === 'locations' && outer !== item) links.inside = outer.key;
     } else if (entity.parent_id) skip('Hierarquias (item dentro de outro)');
+    if (item.folder === 'events') {
+      const reminder = (entity.reminders ?? []).find((r) => r.year != null);
+      const date = reminder ? { ...(reminder.month >= 1 && reminder.month <= 12 ? { mes: reminder.month, ...(reminder.day ? { dia: reminder.day } : {}) } : {}), ano: Number(reminder.year) } : parseDate(data.date);
+      if (date) sheet.data = date; else if (data.date) item.text += `\n\nData no Kanka: ${data.date}`;
+    }
     if (item.folder === 'items') item.itemType = itemType(entity.type);
     if (item.folder === 'families') item.clanType = 'familia';
     if (item.folder === 'abilities') item.abilityType = abilityType(entity.type);
@@ -229,5 +301,6 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
     if (place) item.links.inside = place.key;
     return true;
   });
-  return { items: kept, relations, skipped, names };
+  const { events, calendar } = merge(kept.filter((i) => i.folder === 'timelines'), byEntity, names, skip);
+  return { items: [...kept.filter((i) => i.folder !== 'timelines'), ...events], relations, skipped, names, calendar };
 }

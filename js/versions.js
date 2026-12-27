@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.18.0', date: '2026-12-27', title: 'Eventos na linha do tempo', changes: [
+    'Eventos têm data (ou antes/depois de outro acontecimento) e aparecem na linha do tempo.',
+    'Na importação do Kanka, todas as linhas do tempo são juntadas numa só, respeitando o que é antes e depois.',
+  ] },
   { version: '0.17.0', date: '2026-12-27', title: 'Exportar e importar em arquivo', changes: [
     'Em Exportar dá para baixar um .json com o mundo (com imagens) e mandar a outro mestre.',
     'Em Importar, o mestre ou adm escolhe esse arquivo para trazer o conteúdo para o RPG dele.',

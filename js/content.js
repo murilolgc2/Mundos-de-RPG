@@ -12,7 +12,8 @@ import { upload, removeImages, urls } from './images.js';
 import { buildTargets, attach, encode, decode, plain, linkify } from './mention.js';
 import { storiesHtml, editStory } from './stories.js';
 import { mapHtml, bindMap } from './map.js';
-import { readCalendar } from './dates.js';
+import { readCalendar, readWhen, relText, dateText, order } from './dates.js';
+import { dateFields } from './stories.js';
 import { thumb, cropFields, bindCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -151,6 +152,9 @@ export async function content(ctx) {
       const inner = place ? entries.filter((e) => e.kind === 'localizacao' && e.sheet?.dentro_id === entry.id) : [];
       const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}`;
       const chart = place ? mapHtml({ entry, pins, byId, url, href, members, user, editable }) : '';
+      const { data: from, fim, rel } = entry.sheet ?? {};
+      const end = fim ? ` a ${dateText(fim, calendar)}` : '';
+      const moment = section !== 'eventos' ? '' : `<p><strong><em>Quando:</em></strong> ${from ? esc(dateText(from, calendar) + end) : rel ? esc(relText(rel, byId)) : 'sem data (fica fora da linha do tempo)'}</p>`;
       // Na ficha, os quadros mostram o texto sem os códigos das menções.
       const clean = Object.fromEntries(Object.values(byId).map((e) => [e.id, { ...e, description: plain(e.description, targets) }]));
       if (PEOPLE.includes(section) || section === 'clas') {
@@ -175,7 +179,7 @@ export async function content(ctx) {
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id]) : ''}${section === 'racas' ? raceInfo(entry) : ''}
-          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
+          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${moment}${info}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
     const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
@@ -193,7 +197,7 @@ export async function content(ctx) {
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
-      races: entries.filter((e) => e.kind === 'racas'), places: entries.filter((e) => e.kind === 'localizacao'),
+      races: entries.filter((e) => e.kind === 'racas'), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
       selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
         .map(([key, text, kind]) => {
           const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
@@ -316,8 +320,31 @@ const placeField = (row, places = []) => {
   return `<label>Fica dentro de<select name="dentro_id"><option value="">Nenhum lugar</option>${list.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${lost}</select></label>`;
 };
 
+// Quando o evento aconteceu: uma data, um período ou antes/depois de outro acontecimento.
+function whenFields(row, events = [], calendar) {
+  const { data, fim, rel } = row?.sheet ?? {};
+  const others = events.filter((e) => e.id !== row?.id);
+  return `${dateFields('data', 'Data do evento (o ano basta)', data, calendar, { day: true })}
+    ${dateFields('fim', 'Fim (se durou um tempo)', fim, calendar)}
+    <fieldset><legend>Sem data certa</legend>
+    <label>Aconteceu<select name="quando">${[['', '—'], ['antes', 'Antes de'], ['depois', 'Depois de']].map(([v, t]) => `<option value="${v}" ${v === (rel?.quando ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>De qual acontecimento<select name="ref"><option value="marco">Do marco do calendário</option>${others.map((e) => `<option value="${e.id}" ${e.id === rel?.ref ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label></fieldset>`;
+}
+// Devolve os campos da ficha ou o aviso do que está errado.
+function readEvent(el, calendar) {
+  const value = (name) => el.elements[name]?.value ?? '';
+  const take = (p) => readWhen(value(`${p}_dia`), value(`${p}_mes`), value(`${p}_ano`), value(`${p}_era`), calendar.divisor);
+  const filled = (p) => value(`${p}_ano`).trim() || value(`${p}_mes`).trim();
+  const data = filled('data') ? take('data') : null;
+  const fim = filled('fim') ? take('fim') : null;
+  if ((filled('data') && !data) || (filled('fim') && !fim)) return 'Na data, preencha o ano; o mês vai de 1 a 12.';
+  if (fim && (!data || order(fim.ano, fim.mes ?? 12) < order(data.ano, data.mes ?? 0))) return 'O fim precisa de um início e não pode vir antes dele.';
+  const quando = value('quando');
+  return { data, fim, rel: !data && quando ? { quando, ref: value('ref') } : null };
+}
+
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, targets }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, calendar, targets }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -326,6 +353,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       `<option value="${esc(v)}" ${v === (row?.[key] ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
+    ${table === 'entries' && defaults.kind === 'eventos' ? whenFields(row, events, calendar) : ''}
     <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${cropFields()}
@@ -369,6 +397,11 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
         sexos: [...el.querySelectorAll('[name=sexos]:checked')].flatMap((c) => c.value.split(',')) };
     }
     if (table === 'entries' && defaults.kind === 'localizacao') values.sheet = { ...(row?.sheet ?? {}), dentro_id: el.elements.dentro_id.value };
+    if (table === 'entries' && defaults.kind === 'eventos') {
+      const when = readEvent(el, calendar);
+      if (typeof when === 'string') return toast(when);
+      values.sheet = { ...(row?.sheet ?? {}), ...when };
+    }
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';
     if (problem) return toast(problem);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { readZip, htmlToText, mentions, plan, familyRole, pinPosition } from '../js/kanka.js';
+import { readZip, htmlToText, mentions, plan, familyRole, pinPosition, parseDate, side } from '../js/kanka.js';
 import { readCrop, cropStyle } from '../js/crop.js';
 
 const e = (id, extra = {}) => ({ id, entry: '', is_private: false, ...extra });
@@ -102,4 +102,26 @@ test('locais e mapas viram Localizações, com pins', () => {
 test('a posição do pin do Kanka vira porcentagem a partir do canto de cima', () => {
   assert.deepEqual(pinPosition(400, 250, 1000, 500), { x: 25, y: 20 });
   assert.deepEqual(pinPosition(-10, 2000, 1000, 500), { x: 100, y: 100 });
+});
+test('datas e lados das linhas do tempo do Kanka', () => {
+  assert.deepEqual(parseDate('12/03/120'), { dia: 12, mes: 3, ano: 120 });
+  assert.deepEqual(parseDate('Ano 40 A.C'), { ano: -40 });
+  assert.deepEqual(parseDate('120-03-01'), { dia: 1, mes: 3, ano: 120 });
+  assert.equal(parseDate('três verões depois'), null);
+  assert.deepEqual([side('Antes da Guerra'), side('Depois da Guerra'), side('A.C'), side('Era dos dragões'), side('Reino')], ['antes', 'depois', 'antes', null, null]);
+});
+test('várias linhas do tempo viram uma, com antes e depois do acontecimento', () => {
+  const out = plan([
+    { path: 'timelines/b.json', data: { id: 2, name: 'Depois da Grande Guerra', eras: [], elements: [{ id: 1, name: 'Paz', date: '5', position: 1 }, { id: 2, name: 'Festa', position: 2 }] } },
+    { path: 'timelines/a.json', data: { id: 1, name: 'Antes da Grande Guerra', eras: [], elements: [{ id: 3, entity_id: 90, position: 2, date: '10' }, { id: 4, name: 'Presságio', position: 1 }] } },
+    { path: 'events/cerco.json', data: { id: 1, name: 'Cerco', date: '', entity: e(90) } },
+  ]);
+  const by = Object.fromEntries(out.items.map((i) => [i.name, i]));
+  assert.equal(out.items.length, 4);
+  assert.equal(by.Cerco.sheet.data.ano, -10);
+  assert.equal(by.Paz.sheet.data.ano, 5);
+  assert.deepEqual(by['Presságio'].links.when, { quando: 'antes', key: 'e90' });
+  assert.deepEqual(by.Festa.links.when, { quando: 'depois', key: by.Paz.key });
+  assert.deepEqual(out.calendar, { marco: 'Grande Guerra' });
+  assert.deepEqual(out.skipped, {});
 });

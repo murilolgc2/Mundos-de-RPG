@@ -9,7 +9,7 @@ import { run as bring, summary } from './copy.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const LOOSE = [['', 'Descobrir sozinho'], ['characters', 'Personagens'], ['families', 'Famílias'], ['organisations', 'Organizações'], ['races', 'Raças'],
-  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['events', 'Eventos'], ['locations', 'Locais'], ['maps', 'Mapas'], ['quests', 'Missões'], ['abilities', 'Habilidades']];
+  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['events', 'Eventos'], ['locations', 'Locais'], ['maps', 'Mapas'], ['timelines', 'Linhas do tempo'], ['quests', 'Missões'], ['abilities', 'Habilidades']];
 
 async function readFiles(list) {
   const files = [];
@@ -36,12 +36,12 @@ const findImage = (images, wanted) => {
   return null;
 };
 
-async function run(found, can, { items, relations, skipped, names }, images, progress) {
+async function run(found, can, { items, relations, skipped, names, calendar }, images, progress) {
   const failed = [];
   const notes = { ...skipped };
   const skip = (label) => { notes[label] = (notes[label] ?? 0) + 1; };
   const [entries, abilities] = await Promise.all([
-    must(db.from('entries').select('id,kind,name,map_path').eq('rpg_id', found.id)),
+    must(db.from('entries').select('id,kind,name,map_path,sheet').eq('rpg_id', found.id)),
     must(db.from('abilities').select('id,name').eq('rpg_id', found.id)),
   ]);
   const same = (rows, name) => rows.find((r) => r.name.toLowerCase() === name.toLowerCase());
@@ -144,6 +144,21 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
     }
   }
 
+  // Datas dos eventos: vão para os novos e para os que já existiam sem data.
+  const when = ({ links }) => (links.when ? { quando: links.when.quando, ref: ids.get(links.when.key) ?? 'marco' } : null);
+  const made = new Set(created);
+  for (const item of items.filter((i) => i.kind === 'eventos' && ids.get(i.key) && (i.sheet.data || i.links.when))) {
+    const old = entries.find((e) => e.id === ids.get(item.key));
+    if (old?.sheet?.data || old?.sheet?.rel || (!old && !made.has(item))) continue;
+    const { error } = await db.from('entries').update({ sheet: { ...(old?.sheet ?? item.sheet), data: item.sheet.data ?? null, rel: when(item) } }).eq('id', ids.get(item.key));
+    if (error) failed.push(`data de ${item.name}`);
+  }
+  // Se há coisas "antes" de um acontecimento e o mundo ainda não tem marco, liga o marco.
+  if (calendar && !found.calendar?.divisor) {
+    const { data, error } = await db.from('rpgs').update({ calendar: { ...found.calendar, divisor: true, marco: calendar.marco } }).eq('id', found.id).select('id');
+    if (error || !data.length) failed.push('o marco do calendário');
+  }
+
   const fresh = new Set(created.map((i) => i.key));
   for (const r of relations) {
     const person_id = ids.get(r.from);
@@ -172,7 +187,7 @@ export function importer({ found, can }) {
       <label class="check"><input type="checkbox" data-book-update> Atualizar o que já existe aqui com o mesmo nome</label>
       <button data-book-go>Importar arquivo</button><p data-book-progress aria-live="polite"></p></section>
     <section class="panel"><h2>Do Kanka</h2><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
-      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos, missões, locais e mapas). O resto é descartado e listado.</p>
+      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos, missões, locais, mapas e linhas do tempo). O resto é descartado e listado.</p>
     <label>Arquivos<input type="file" data-files accept=".json,.zip" multiple></label>
     <label>Personagens do Kanka entram como<select data-characters><option value="npcs">NPCs</option><option value="personagens">Personagens</option></select></label>
     <label>Arquivos soltos são<select data-loose>${LOOSE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
