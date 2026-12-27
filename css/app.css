@@ -237,3 +237,6 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .forms{margin:0 0 10px;flex-wrap:wrap}.forms button[aria-pressed=true]{border-width:2px;font-weight:700}
 .rune{display:block;width:min(100%,380px);margin:8px auto 18px}.rune path,.rune circle{stroke:#8a6d2f;stroke-width:2}.rune a:hover path,.rune a:focus path{filter:brightness(1.15)}.rune text{font-weight:700;font-size:15px;fill:#2b1a12;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 .blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.blocks>section{min-width:0}
+
+.blocks .tag { white-space: nowrap; display: inline-block; }
+.blocks ul.abilities li { flex-wrap: wrap; }
