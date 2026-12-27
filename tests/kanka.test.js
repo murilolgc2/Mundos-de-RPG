@@ -53,6 +53,9 @@ test('só palavras de parentesco viram parentesco', () => {
   assert.deepEqual(familyRole('Adoptive Mother'), { role: 'mae', adopted: true });
   assert.equal(familyRole('Ex-Wife').role, 'ex_esposa');
   assert.equal(familyRole('Amigo'), null);
+  assert.equal(familyRole('Irmã').role, 'irma');
+  assert.equal(familyRole('Brother').role, 'irmao');
+  assert.equal(familyRole('Creator').role, 'criador');
 });
 test('lê um .zip com e sem compactação', async () => {
   const make = (list) => {

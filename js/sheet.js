@@ -2,6 +2,7 @@ import { esc, toast } from './ui.js';
 import { vitalsHtml, vitalsFields, bindVitals, saveEntry } from './vitals.js';
 import { openDialog } from './dialog.js';
 import { SHEET_CARDS, sheetCards, balance, itemType } from './lib.js';
+import { equipment } from './extras.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 // Hélice na diagonal para a raça; hélice em pé dentro de um círculo para o hibridismo.
@@ -22,35 +23,42 @@ ICONS.armadura2 = ICONS.armadura;
 ICONS.artefato2 = ICONS.artefato;
 const COUNTERS = [['nivel', 'Nível'], ['xp', 'XP'], ['xp_prox', 'XP necessário'], ['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
-export function sheetHtml(entry, picture, byId, href, title) {
+// ref(ficha) devolve o link (ou o nome travado, se oculta). view troca título e imagem na transformação.
+export function sheetHtml(entry, picture, byId, ref, title, { name, heading }) {
   const data = entry.sheet ?? {};
   const card = (c) => `<section class="trait">${ICONS[c.key]}<div><h2>${c.label}</h2>
-    ${c.name ? `<strong>${c.link ? `<a href="${href(c.link)}">${esc(c.name)}</a>` : esc(c.name)}</strong>` : ''}
+    ${c.name ? `<strong>${c.link ? ref(c.link) : esc(c.name)}</strong>` : ''}
+    ${c.sub ? `<small class="subrace">${ref(c.sub)}</small>` : ''}
     ${c.text ? `<p>${esc(c.text)}</p>` : ''}</div></section>`;
   const [left, right] = balance(sheetCards(entry, byId));
   const bag = String(data.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  // O que está nos quadros não se repete aqui.
+  const extra = equipment({ sheet: { equip: data.equip } }).map((id) => byId[id]).filter(Boolean);
   const stats = COUNTERS.filter(([key]) => String(data[key] ?? '').trim());
   return `<div class="paper hero">
-      <header><h1>${esc(entry.name)}</h1>${data.titulo ? `<p>${esc(data.titulo)}</p>` : ''}</header>
+      <header><h1>${name}</h1>${heading ? `<p>${esc(heading)}</p>` : ''}</header>
       <div class="side-l">${left.map(card).join('')}</div>
       <div class="figure">${picture}</div>
       <div class="side-r">${right.map(card).join('')}</div>
       ${vitalsHtml(entry, byId, title)}
     </div>
     ${stats.length ? `<dl class="paper stats">${stats.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(data[key])}</dd></div>`).join('')}</dl>` : ''}
-    ${bag.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
+    ${bag.length || extra.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${extra.map((e) => `<li>${ref(e)}</li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
 }
 
 const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
 
 export function chooseAbilities(root, entry, groups, done) {
   const chosen = new Set(entry.sheet?.habilidades ?? []);
-  openDialog(root, `<form><h2>Escolher habilidades</h2><p class="muted">As habilidades de raça já entram sozinhas.</p>
+  // O que não aparece na lista (oculto para este usuário) continua marcado.
+  const listed = new Set(groups.flatMap((g) => g.list.map((a) => a.id)));
+  const unseen = [...chosen].filter((id) => !listed.has(id));
+  openDialog(root, `<form><h2>Escolher habilidades</h2><p class="muted">Habilidades e magias já cadastradas. As de raça entram sozinhas.</p>
     ${groups.length ? groups.map((g) => `<fieldset><legend>${g.label}${g.entry ? `: ${esc(g.entry.name)}` : ''}</legend>
       ${g.list.map((a) => `<label class="check"><input type="checkbox" name="h" value="${a.id}" ${chosen.has(a.id) ? 'checked' : ''}> ${esc(a.name)} <span class="tag ${a.type.toLowerCase()}">${a.type}</span></label>`).join('')}</fieldset>`).join('')
     : '<p>Ainda não há habilidades para escolher. Cadastre em Magia, Armas, Artes marciais ou na aba Habilidades.</p>'}
     ${ACTIONS}</form>`, async (el) => {
-    const habilidades = new FormData(el).getAll('h');
+    const habilidades = [...new FormData(el).getAll('h'), ...unseen];
     if (!await saveEntry(entry, { sheet: { ...entry.sheet, habilidades } })) return false;
     done();
     return true;
@@ -87,8 +95,8 @@ export function editSheet(root, entry, sources, done) {
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
       ${vitalsFields(entry)}
-      ${['raca', 'raca2', 'cla', 'pet'].map(card).join('')}`],
-    ['Trajetória', ['prof', 'classe', 'origem', 'afil'].map(card).join('')],
+      ${['raca', 'raca2', 'pet'].map(card).join('')}`],
+    ['Trajetória', ['prof', 'classe', 'origem'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
     ['Números e mochila', `${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],
   ];
@@ -98,11 +106,13 @@ export function editSheet(root, entry, sources, done) {
     ${ACTIONS}</form>`, async (el) => {
     const problem = check();
     if (problem) { toast(problem); return false; }
-    const { race_id, clan_id, ...fields } = Object.fromEntries(new FormData(el));
-    const sheet = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-    if (data.habilidades?.length) sheet.habilidades = data.habilidades;
-    if (!clan_id) delete sheet.lideranca;
-    if (!await saveEntry(entry, { sheet, race_id: race_id || null, clan_id: clan_id || null })) return false;
+    const { race_id, ...fields } = Object.fromEntries(new FormData(el));
+    const sheet = { ...data };
+    for (const [key, value] of Object.entries(fields)) {
+      if (value.trim()) sheet[key] = value.trim();
+      else delete sheet[key];
+    }
+    if (!await saveEntry(entry, { sheet, race_id: race_id || null })) return false;
     done();
     return true;
   });

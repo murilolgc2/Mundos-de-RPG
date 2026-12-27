@@ -104,6 +104,8 @@ async function run(found, can, { items, relations, skipped, names }, images, pro
       const slots = { raca2: 'raca2_id', afil: 'afil_id', arma: 'arma_id', armadura: 'armadura_id', armadura2: 'armadura2_id', artefato: 'artefato_id', artefato2: 'artefato2_id' };
       for (const [link, field] of Object.entries(slots)) if (ids.get(links[link])) sheet[field] = ids.get(links[link]);
       if (ids.get(links.origin)) Object.assign(sheet, { origem_id: ids.get(links.origin), origem_tipo: 'subdivisao' });
+      if (links.clans) sheet.clas = links.clans.map((k) => ids.get(k)).filter(Boolean);
+      if (links.afils) sheet.afils = links.afils.map((a) => ({ id: ids.get(a.key), cargo: a.cargo })).filter((a) => a.id);
       if (links.abilities) sheet.habilidades = links.abilities.map((k) => ids.get(k)).filter(Boolean);
       changes = { description: textOf(item, 20000), sheet, race_id: ids.get(links.race) ?? null, clan_id: ids.get(links.clan) ?? null };
     }

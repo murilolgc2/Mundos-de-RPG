@@ -198,3 +198,19 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .crop input[type=range]{padding:0;border:0;background:none}
 @media(max-width:600px){dialog.wide fieldset.crop{grid-template-columns:minmax(0,1fr)}.crop-view{margin:0 auto .75rem}}
 .visibility{display:inline-flex;gap:.5rem;align-items:center;margin-left:.5rem}.visibility button{padding:.1rem .6rem;font-size:.85rem}
+
+.affix{color:color-mix(in srgb,var(--affix,#d6a945) 72%,var(--ink));font-weight:800;text-decoration:none}.paper a.affix{color:color-mix(in srgb,var(--affix,#8a6a2f) 72%,var(--ink))}
+.locked{cursor:help;border-bottom:1px dotted currentColor}.initial.unknown{display:block;text-align:center}
+.peek .initial.unknown{font-size:4rem}
+.subrace{display:block;font-style:italic;font-size:.95rem}
+.search{margin-bottom:.9rem;max-width:26rem;display:block}
+[hidden].card,ul.abilities>li[hidden]{display:none}
+.affiliation{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:.4rem}.affiliation label{margin:0;flex:1}.affiliation input:not([type=checkbox]){width:12rem}
+.head .row.end{flex:1}
+.kin .mark{opacity:.34;display:flex;gap:0}.kin .mark>span{flex:1;height:100%;min-width:0;display:grid;place-items:center;overflow:hidden}
+.kin .mark img{width:100%;height:100%;object-fit:cover}.kin .mark.split>span+span{border-left:2px solid var(--brass)}
+.tree-inner>svg path.sib{stroke:#3b6f8f;stroke-width:2.5}.tree-inner>svg path.creation{stroke:#6d3567;stroke-width:3;stroke-dasharray:10 4 2 4}
+.legend .l-sib::before{border-top-color:#3b6f8f}.legend .l-creation::before{border-top:3px dashed #6d3567}
+.lineage,.lineage ul{list-style:none;margin:0;padding:0}.lineage ul{margin-left:1.4rem;padding-left:1.1rem;border-left:2px solid var(--line)}
+.lineage li{padding-top:.5rem}.lineage .leaf{display:inline-flex;gap:.6rem;align-items:center;border:2px solid var(--line);border-radius:8px;padding:.3rem .7rem .3rem .3rem;background:var(--night);text-decoration:none}
+.lineage .leaf.focus{border-color:#6b1f14}.lineage .pic{width:2.6rem;height:2.6rem;border-radius:50%;overflow:hidden;display:grid;place-items:center}.lineage .pic .initial{font-size:1.3rem}.lineage small{display:block}

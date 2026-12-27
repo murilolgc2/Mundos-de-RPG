@@ -4,6 +4,7 @@ import { frame, readCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+const previews = new Map();
 export function buildTargets(entries, abilities, rpgId, url) {
   const kind = (e) => e.kind === 'historias' ? 'Livro' : e.kind === 'afiliacoes' ? 'Afiliação' : originLabel(e.kind, TYPED[e.kind] ? e : undefined);
   const list = [
@@ -16,6 +17,9 @@ export function buildTargets(entries, abilities, rpgId, url) {
   // Nomes repetidos ganham o tipo, para dar para escolher.
   const count = new Map();
   for (const t of list) count.set(fold(t.name), (count.get(fold(t.name)) ?? 0) + 1);
+  // Os mesmos dados servem à prévia de qualquer link para uma ficha.
+  previews.clear();
+  for (const t of list) if (!previews.has(t.href)) previews.set(t.href, t);
   return list.map((t) => ({ ...t, label: (count.get(fold(t.name)) > 1 ? `${t.name} (${t.type})` : t.name).replace(/[{}]/g, '') }));
 }
 
@@ -48,7 +52,7 @@ export const plain = (text, targets) => replaceIds(text, targets, (t) => t?.name
 // Recebe HTML já escapado e troca as menções por links.
 export const linkify = (html, targets) => replaceIds(html, targets, (t) => t
   ? `<a class="mention" href="${esc(t.href)}" data-kind="${esc(t.type)}" data-img="${esc(t.image)}" data-crop="${Object.values(readCrop(t.crop)).join()}">${esc(t.name)}</a>`
-  : '<span class="muted">???</span>');
+  : '<span class="muted locked" data-locked tabindex="0">???</span>');
 
 // Lista de sugestões embaixo do campo de texto.
 export function attach(field, targets) {
@@ -97,7 +101,8 @@ export function attach(field, targets) {
   });
 }
 
-// Ao passar o mouse numa menção, mostra a imagem e o nome, para indicar que dá para abrir.
+// Ao passar o mouse em qualquer coisa que abre uma ficha, mostra o ícone e o nome. Oculto mostra só "?".
+const HOVER = 'a[href^="#/rpg/"], [data-locked]';
 export function watchMentions() {
   const box = document.createElement('div');
   box.className = 'peek';
@@ -105,11 +110,14 @@ export function watchMentions() {
   document.body.append(box);
   const hide = () => { box.hidden = true; };
   const show = (e) => {
-    const link = e.target.closest?.('a.mention');
+    const link = e.target.closest?.(HOVER);
     if (!link) return;
-    const { img, kind, crop } = link.dataset;
-    const [x, y, z] = (crop ?? '').split(',');
-    box.innerHTML = `${img ? frame(img, { x, y, z }) : `<span class="initial">${esc([...link.textContent][0])}</span>`}<strong>${esc(link.textContent)}</strong><small>${esc(kind)} · clique para abrir</small>`;
+    if (link.hasAttribute('data-locked')) box.innerHTML = '<span class="initial unknown">?</span>';
+    else {
+      const t = previews.get(link.getAttribute('href'));
+      if (!t) return;
+      box.innerHTML = `${t.image ? frame(t.image, t.crop) : `<span class="initial">${esc([...t.name][0])}</span>`}<strong>${esc(t.name)}</strong><small>${esc(t.type)} · clique para abrir</small>`;
+    }
     box.hidden = false;
     const r = link.getBoundingClientRect();
     box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8))}px`;
@@ -117,7 +125,7 @@ export function watchMentions() {
   };
   document.addEventListener('mouseover', show);
   document.addEventListener('focusin', show);
-  document.addEventListener('mouseout', (e) => { if (e.target.closest?.('a.mention')) hide(); });
+  document.addEventListener('mouseout', (e) => { if (e.target.closest?.(HOVER)) hide(); });
   document.addEventListener('focusout', hide);
   document.addEventListener('click', hide);
   addEventListener('scroll', hide, true);

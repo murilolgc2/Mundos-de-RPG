@@ -1,5 +1,6 @@
 // Regras de idade, sexo e liderança. Sem tela e sem banco, para poderem ser testadas.
-import { parentEdges, reach } from './family.js';
+import { parentEdges, bloodEdges, creationEdges, reach } from './family.js';
+import { clanIds } from './lib.js';
 
 export const SEXES = [['m', 'Masculino'], ['f', 'Feminino'], ['h', 'Hermafrodita'], ['a', 'Assexual']];
 export const PEOPLE = ['personagens', 'npcs'];
@@ -31,6 +32,17 @@ export function leaderProblem(sheet, clan) {
   return `Neste clã ou família (${systemLabel(clan)}) o líder precisa ser do sexo ${sex === 'm' ? 'masculino' : 'feminino'} ou hermafrodita.`;
 }
 
+// Há algum parente de sangue vivo (subindo e descendo a partir dos líderes)?
+function livingRelative(rows, from, leaders, byId) {
+  const edges = bloodEdges(rows);
+  const seen = new Set(from.map((p) => p.id));
+  for (const id of seen) for (const e of edges) {
+    if (e.parent === id) seen.add(e.child);
+    if (e.child === id) seen.add(e.parent);
+  }
+  return [...seen].some((id) => byId[id] && !dead(byId[id]) && !leaders.some((p) => p.id === id));
+}
+
 // Título de cada um dentro do seu clã ou família: { id: título }.
 export function leadership(people, rows, clans) {
   const edges = parentEdges(rows);
@@ -49,9 +61,12 @@ export function leadership(people, rows, clans) {
     // Herdeiros do chefe vivo; sem chefe vivo, os do último (quem não é antepassado de outro chefe).
     const alive = leaders.filter((p) => !dead(p));
     const last = alive.length ? alive : leaders.filter((p) => !leaders.some((o) => o !== p && reach(edges, o.id).has(p.id)));
-    const heirs = [...new Set(edges.filter((e) => last.some((p) => p.id === e.parent)).map((e) => e.child))]
-      .map((id) => byId[id]).filter((p) => p && !dead(p) && !alive.includes(p))
-      .filter((p) => eligible(p.sheet?.sexo, REQUIRED[clans[clanId]?.succession]))
+    const childrenOf = (list) => [...new Set(list.filter((e) => last.some((p) => p.id === e.parent)).map((e) => e.child))]
+      .map((id) => byId[id]).filter((p) => p && !dead(p) && !alive.includes(p));
+    let candidates = childrenOf(edges);
+    // A criação só herda quando não sobra ninguém vivo na linhagem de sangue do líder.
+    if (!candidates.length && !livingRelative(rows, last, leaders, byId)) candidates = childrenOf(creationEdges(rows));
+    const heirs = candidates.filter((p) => eligible(p.sheet?.sexo, REQUIRED[clans[clanId]?.succession]))
       .sort((a, b) => (Number(b.sheet?.idade) || -1) - (Number(a.sheet?.idade) || -1));
     heirs.forEach((p, i) => { titles[p.id] = i ? `${i + 1}º na sucessão` : gendered(p, 'Sucessor', 'Sucessora', 'Sucessor(a)'); });
   }
@@ -59,14 +74,16 @@ export function leadership(people, rows, clans) {
 }
 
 // O mesmo que as regras do banco, para a tela mostrar só o que a pessoa pode fazer.
-export function permissions(userId, rpg, member) {
+export function permissions(userId, rpg, member, granted = new Set()) {
   const owner = rpg.owner_id === userId;
   const manager = owner || member?.role === 'adm';
   const seesHidden = owner || (member?.role === 'adm' && !!member.gm_view);
   const aux = (section) => member?.role === 'auxiliar' && (member.sections ?? []).includes(section);
   const create = (section) => manager || PLAYER_KINDS.includes(section) || aux(section);
-  const edit = (e) => (!e.hidden || seesHidden) && (manager || aux(e.kind) || (e.created_by === userId && PLAYER_KINDS.includes(e.kind)));
-  return { owner, manager, seesHidden, create, edit, remove: (e) => edit(e) && (manager || e.created_by === userId) };
+  const byRole = (e) => (!e.hidden || seesHidden) && (manager || aux(e.kind) || (e.created_by === userId && PLAYER_KINDS.includes(e.kind)));
+  // O acesso dado pelo mestre permite ver e editar, mas não apagar.
+  const edit = (e) => granted.has(e.id) || byRole(e);
+  return { owner, manager, seesHidden, create, edit, remove: (e) => byRole(e) && (manager || e.created_by === userId) };
 }
 
 // Habilidades de uma raça: as próprias e as escolhidas da raça de onde ela veio.
@@ -75,5 +92,15 @@ export function raceAbilities(id, byId, abilities, seen = new Set()) {
   seen.add(id);
   const picked = new Set(byId[id].sheet?.herdadas ?? []);
   const inherited = raceAbilities(byId[id].sheet?.origem_id, byId, abilities, seen).filter((a) => picked.has(a.id));
-  return [...inherited, ...abilities.filter((a) => a.entry_id === id)];
+  const chosen = new Set(byId[id].sheet?.habilidades ?? []);
+  return [...inherited, ...abilities.filter((a) => a.entry_id === id || chosen.has(a.id))];
+}
+
+// Transformador: vale a raça marcada ou a raça de onde ela é subdivisão.
+export function canTransform(entry, byId) {
+  return [entry.race_id, entry.sheet?.raca2_id].some((id) => {
+    const race = byId[id];
+    const parent = race?.sheet?.origem_tipo === 'subdivisao' ? byId[race.sheet.origem_id] : null;
+    return race?.sheet?.transforma === '1' || parent?.sheet?.transforma === '1';
+  });
 }

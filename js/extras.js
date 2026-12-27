@@ -1,0 +1,146 @@
+// Janelas da ficha: vínculos, equipamentos, transformação, acesso de jogador e árvore da raça.
+import { db } from './supabase.js';
+import { esc, toast } from './ui.js';
+import { openDialog } from './dialog.js';
+import { clanIds, affiliations, clanType, itemType, ITEM_TYPES } from './lib.js';
+import { saveEntry } from './vitals.js';
+import { leaderProblem } from './rules.js';
+import { creationEdges } from './family.js';
+import { upload, removeImages } from './images.js';
+import { thumb } from './crop.js';
+
+const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
+const check = (name, value, checked, label) => `<label class="check"><input type="checkbox" name="${name}" value="${value}" ${checked ? 'checked' : ''}> ${label}</label>`;
+const chosenOf = (form, name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((c) => c.value);
+const clean = (sheet) => Object.fromEntries(Object.entries(sheet).filter(([, v]) => v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
+
+// Vários clãs, famílias e afiliações. O que o usuário não enxerga continua ligado.
+export function editLinks(root, entry, entries, done) {
+  const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
+  const clans = entries.filter((e) => e.kind === 'clas');
+  const groups = entries.filter((e) => e.kind === 'afiliacoes');
+  const mine = clanIds(entry);
+  const joined = affiliations(entry);
+  const unseenClans = mine.filter((id) => !byId[id]);
+  const unseenAfils = joined.filter((a) => !byId[a.id]);
+  const dialog = openDialog(root, `<form><h2>Clãs, famílias e afiliações</h2>
+    <fieldset><legend>Clãs e famílias</legend>${clans.map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
+    <label>Clã que aparece antes do nome<select name="nome_cla"></select></label>
+    <label>Família que aparece depois do nome<select name="nome_familia"></select></label>
+    <fieldset><legend>Afiliações</legend>${groups.map((g) => { const a = joined.find((x) => x.id === g.id); return `<div class="affiliation">${check('afil', g.id, !!a, esc(g.name))}
+      <input aria-label="Cargo em ${esc(g.name)}" placeholder="Cargo" maxlength="80" name="cargo_${g.id}" value="${esc(a?.cargo)}"></div>`; }).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
+    ${ACTIONS}</form>`, async (el) => {
+    const picked = [...chosenOf(el, 'clan'), ...unseenClans];
+    const nomeCla = el.elements.nome_cla.value;
+    const nomeFamilia = el.elements.nome_familia.value;
+    // O primeiro da lista é o principal: é nele que valem chefia e sucessão.
+    const main = nomeCla || nomeFamilia || picked[0] || null;
+    const afils = [...chosenOf(el, 'afil').map((id) => ({ id, cargo: el.elements[`cargo_${id}`].value.trim() })), ...unseenAfils];
+    const problem = main !== entry.clan_id && main ? leaderProblem(entry.sheet, byId[main]) : '';
+    if (problem) { toast(problem); return false; }
+    const sheet = clean({ ...entry.sheet, clas: picked.filter((id) => id !== main), nome_cla: nomeCla, nome_familia: nomeFamilia,
+      afil_id: afils[0]?.id, afil_cargo: afils[0]?.cargo, afils: afils.slice(1) });
+    if (!main) delete sheet.lideranca;
+    if (!await saveEntry(entry, { sheet, clan_id: main })) return false;
+    done();
+    return true;
+  });
+  const form = dialog.querySelector('form');
+  const chosen = { nome_cla: entry.sheet?.nome_cla ?? '', nome_familia: entry.sheet?.nome_familia ?? '' };
+  const paint = () => {
+    const picked = chosenOf(form, 'clan').map((id) => byId[id]);
+    for (const [field, type] of [['nome_cla', 'cla'], ['nome_familia', 'familia']]) {
+      const list = picked.filter((c) => clanType(c) === type);
+      const value = list.some((c) => c.id === chosen[field]) ? chosen[field] : list[0]?.id ?? '';
+      form.elements[field].innerHTML = list.map((c) => `<option value="${c.id}" ${c.id === value ? 'selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">Nenhum</option>';
+    }
+  };
+  form.addEventListener('change', (e) => { if (e.target.name in chosen) chosen[e.target.name] = e.target.value; else paint(); });
+  paint();
+}
+
+// Equipamentos: os quadros antigos (vindos da ficha ou do Kanka) e a lista livre.
+const SLOTS = ['arma_id', 'armadura_id', 'armadura2_id', 'artefato_id', 'artefato2_id'];
+export const equipment = (entry) => [...new Set([...SLOTS.map((k) => entry.sheet?.[k]), ...(entry.sheet?.equip ?? [])].filter(Boolean))];
+export function editEquipment(root, entry, entries, done) {
+  const items = entries.filter((e) => e.kind === 'armas');
+  const mine = equipment(entry);
+  const unseen = mine.filter((id) => !items.some((i) => i.id === id));
+  openDialog(root, `<form><h2>Equipamentos de ${esc(entry.name)}</h2>
+    ${ITEM_TYPES.map(([type, label]) => { const list = items.filter((i) => itemType(i) === type); return list.length ? `<fieldset><legend>${label}</legend>${list.map((i) => check('item', i.id, mine.includes(i.id), esc(i.name))).join('')}</fieldset>` : ''; }).join('') || '<p class="muted">Nada cadastrado na aba Equipamentos ainda.</p>'}
+    <label>Outros itens (um por linha)<textarea name="mochila" rows="5" maxlength="4000">${esc(entry.sheet?.mochila)}</textarea></label>
+    ${ACTIONS}</form>`, async (el) => {
+    const sheet = { ...entry.sheet, equip: [...chosenOf(el, 'item'), ...unseen], mochila: el.elements.mochila.value.trim() };
+    for (const key of SLOTS) delete sheet[key];
+    if (!await saveEntry(entry, { sheet: clean(sheet) })) return false;
+    done();
+    return true;
+  });
+}
+
+export function editTransformation(root, entry, done) {
+  openDialog(root, `<form><h2>Transformação de ${esc(entry.name)}</h2>
+    <label>Título quando transformado<input name="titulo" maxlength="80" value="${esc(entry.sheet?.transf_titulo)}"></label>
+    <label>${entry.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+    ${ACTIONS}</form>`, async (el) => {
+    let sent;
+    try {
+      const file = el.elements.image.files[0];
+      if (file) sent = await upload(entry.rpg_id, file);
+    } catch (err) { toast(err.message); return false; }
+    const sheet = clean({ ...entry.sheet, transf_titulo: el.elements.titulo.value.trim() });
+    if (!await saveEntry(entry, { sheet, ...(sent ? { alt_image_path: sent } : {}) })) { await removeImages([sent]); return false; }
+    if (sent) await removeImages([entry.alt_image_path]);
+    done();
+    return true;
+  });
+}
+
+export function editAccess(root, entry, members, access, done) {
+  const players = members.filter((m) => m.role !== 'adm' && !m.owner);
+  const granted = access.filter((a) => a.entry_id === entry.id).map((a) => a.user_id);
+  openDialog(root, `<form><h2>Acesso a ${esc(entry.name)}</h2><p class="muted">Quem for marcado vê e edita esta ficha, mesmo que ela esteja oculta. Não pode apagar.</p>
+    ${players.map((m) => check('user', m.user_id, granted.includes(m.user_id), esc(m.name))).join('') || '<p>Ainda não há jogadores neste RPG.</p>'}
+    ${entry.kind === 'npcs' ? check('promote', '1', false, 'Mudar de NPC para Personagem') : ''}
+    ${ACTIONS}</form>`, async (el) => {
+    const next = chosenOf(el, 'user');
+    const add = next.filter((id) => !granted.includes(id));
+    const drop = granted.filter((id) => !next.includes(id));
+    for (const user_id of add) {
+      const { error } = await db.from('entry_access').insert({ entry_id: entry.id, user_id, rpg_id: entry.rpg_id });
+      if (error) { toast('Não foi possível dar o acesso.'); return false; }
+    }
+    for (const user_id of drop) {
+      const { error } = await db.from('entry_access').delete().eq('entry_id', entry.id).eq('user_id', user_id);
+      if (error) { toast('Não foi possível tirar o acesso.'); return false; }
+    }
+    const promote = chosenOf(el, 'promote').length > 0;
+    if (promote && !await saveEntry(entry, { kind: 'personagens' })) return false;
+    done(promote);
+    return true;
+  });
+}
+
+// Árvore de uma raça ou criatura: quem criou, de onde veio e o que saiu dela.
+export function raceTree(page, entries, rows, url, href) {
+  const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
+  const made = creationEdges(rows).filter((e) => byId[e.parent] && byId[e.child]);
+  let root = page;
+  const climbed = new Set();
+  while (!climbed.has(root.id) && byId[root.sheet?.origem_id]) { climbed.add(root.id); root = byId[root.sheet.origem_id]; }
+  const seen = new Set();
+  const node = (e, tag) => `<a class="leaf${e.id === page.id ? ' focus' : ''}" href="${href(e)}"><span class="pic">${thumb(url(e.image_path), e.name, e.crop)}</span><span><strong>${esc(e.name)}</strong>${tag ? `<small>${tag}</small>` : ''}</span></a>`;
+  const branch = (e, tag) => {
+    if (seen.has(e.id)) return '';
+    seen.add(e.id);
+    const derived = entries.filter((c) => c.sheet?.origem_id === e.id && c.kind === 'racas').map((c) => branch(c, c.sheet.origem_tipo === 'evolucao' ? 'Evolução' : 'Subdivisão'));
+    const creations = made.filter((m) => m.parent === e.id).map((m) => branch(byId[m.child], 'Criação'));
+    const below = [...derived, ...creations].join('');
+    return `<li>${node(e, tag)}${below ? `<ul>${below}</ul>` : ''}</li>`;
+  };
+  const creators = made.filter((m) => m.child === root.id).map((m) => byId[m.parent]);
+  const trunk = branch(root, '');
+  if (seen.size < 2 && !creators.length) return '';
+  const whole = creators.length ? creators.map((c, i) => `<li>${node(c, 'Criador')}${i ? '' : `<ul>${trunk}</ul>`}</li>`).join('') : trunk;
+  return `<h2>Árvore genealógica</h2><ul class="lineage">${whole}</ul>`;
+}

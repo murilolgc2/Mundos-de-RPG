@@ -1,6 +1,6 @@
 export const SECTIONS = [
   { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
-  { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['habilidades', 'Habilidades', '★']] },
+  { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['dadivas', 'Dádivas e Maldições', '✧'], ['habilidades', 'Habilidades', '★']] },
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
 export const findSection = (slug) => SECTIONS.flatMap((g) => g.items).find((i) => i[0] === slug);
@@ -9,7 +9,7 @@ export function parseRoute(hash) {
   const [, a, b, c, d] = (hash || '').split('/');
   if (a === 'novidades') return { view: 'news' };
   if (a === 'rpg' && b) {
-    const section = ['participantes', 'importar'].includes(c) || findSection(c) ? c : 'painel';
+    const section = ['participantes', 'importar', 'exportar'].includes(c) || findSection(c) ? c : 'painel';
     return { view: 'rpg', id: b, section, ...(d && section !== 'painel' ? { item: d } : {}) };
   }
   if (a === 'convite' && b) return { view: 'invite', code: b };
@@ -48,7 +48,7 @@ export const SHEET_CARDS = [
   ['raca2', 'Raça (híbrido)', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['armadura2', 'Armadura 2', 'R'], ['artefato', 'Artefato', 'R'], ['artefato2', 'Artefato 2', 'R'],
 ];
 // Primeira estrofe: do começo até a primeira linha em branco ou o próximo título.
-const excerpt = (text) => {
+export const excerpt = (text) => {
   const stanza = [];
   for (const line of String(text ?? '').split('\n').map((l) => l.trim())) {
     if (line && !line.startsWith('## ')) stanza.push(line.replace(/\*\*/g, ''));
@@ -56,27 +56,64 @@ const excerpt = (text) => {
   }
   return stanza.join('\n');
 };
-export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefato', 'Artefato']];
+export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefato', 'Artefato'], ['item', 'Item']];
 export const itemType = (entry) => entry.item_type || 'arma';
 export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
 export const clanType = (entry) => entry.clan_type || 'cla';
 // Seções em que cada ficha tem um tipo: coluna, opções e valor atual.
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
+// Uma pessoa pode ter vários clãs e famílias (o primeiro é a coluna clan_id) e várias afiliações.
+export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? [])].filter(Boolean))];
+export const affiliations = (entry) => [{ id: entry.sheet?.afil_id, cargo: entry.sheet?.afil_cargo }, ...(entry.sheet?.afils ?? [])]
+  .filter((a, i, all) => a.id && all.findIndex((b) => b.id === a.id) === i);
+// Clã que vai antes do nome e família que vai depois: a escolhida ou, sem escolha, a primeira.
+export function nameParts(entry, byId) {
+  const list = clanIds(entry).map((id) => byId[id]).filter(Boolean);
+  const pick = (type, chosen) => list.find((c) => clanType(c) === type && c.id === chosen) ?? list.find((c) => clanType(c) === type);
+  return { clan: pick('cla', entry.sheet?.nome_cla), family: pick('familia', entry.sheet?.nome_familia) };
+}
+
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
   const links = { raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
     armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
-  return SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
-    const link = byId[links[key]];
+  const clanLabel = (link) => clanType(link) === 'familia' ? 'Família' : 'Clã';
+  const cards = SHEET_CARDS.map(([key, label, side, second = 'desc']) => {
+    let link = byId[links[key]];
     // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
     // A afiliação tem cadastro, mas o cargo é da ficha; o que foi digitado antes continua valendo.
     const typed = !(key in links) || (key === 'afil' && !data.afil_id);
-    const name = typed ? get(`${key}_nome`) : link?.name ?? '';
+    let name = typed ? get(`${key}_nome`) : link?.name ?? '';
     const role = key === 'afil' && !typed && get('afil_cargo');
     const text = role ? `Cargo: ${role}` : excerpt(typed ? get(`${key}_${second}`) : link?.description);
-    return { key, label: key === 'cla' && link && clanType(link) === 'familia' ? 'Família' : label, side, name, text, ...(link ? { link } : {}) };
-  }).filter((c) => c.name || c.text);
+    // Sub-raça: o quadro leva o nome da raça principal, com a sub-raça como subtítulo.
+    let sub;
+    const parent = key.startsWith('raca') && link?.sheet?.origem_tipo === 'subdivisao' && byId[link.sheet.origem_id];
+    if (parent) { sub = link; link = parent; name = parent.name; }
+    return { key, label: key === 'cla' && link ? clanLabel(link) : label, side, name, text, ...(link ? { link } : {}), ...(sub ? { sub } : {}) };
+  });
+  const after = (key, more) => { if (more.length) cards.splice(cards.findIndex((c) => c.key === key) + 1, 0, ...more); };
+  after('cla', clanIds(entry).filter((id) => id !== entry.clan_id && byId[id]).map((id) => byId[id])
+    .map((link) => ({ key: 'cla', label: clanLabel(link), side: 'R', name: link.name, text: excerpt(link.description), link })));
+  after('afil', affiliations(entry).filter((a) => a.id !== data.afil_id && byId[a.id])
+    .map((a) => ({ key: 'afil', label: 'Afiliação', side: 'L', name: byId[a.id].name, text: a.cargo ? `Cargo: ${a.cargo}` : excerpt(byId[a.id].description), link: byId[a.id] })));
+  return cards.filter((c) => c.name || c.text);
+}
+
+// Cor predominante de um ícone (pixels RGBA). Cores vivas pesam mais que branco, preto e cinza.
+export function dominantColor(pixels) {
+  const buckets = new Map();
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b, a] = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+    if (a < 128) continue;
+    const key = `${r >> 6}${g >> 6}${b >> 6}`;
+    const weight = 0.05 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    const sum = buckets.get(key) ?? [0, 0, 0, 0, 0];
+    buckets.set(key, [sum[0] + weight, sum[1] + r * weight, sum[2] + g * weight, sum[3] + b * weight, 0]);
+  }
+  const best = [...buckets.values()].sort((a, b) => b[0] - a[0])[0];
+  return best ? `rgb(${best.slice(1, 4).map((v) => Math.round(v / best[0])).join(', ')})` : '';
 }
 // Respeita o lado preferido e passa quadros para o outro até a diferença ser de no máximo um.
 export function balance(cards) {
@@ -88,7 +125,9 @@ export function balance(cards) {
 }
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
-  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro']];
+  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['dadivas', 'Dádiva ou maldição']];
+// Categoria que uma habilidade pode receber, além da origem.
+export const ABILITY_CATEGORIES = [['magia', 'Magia'], ['artes-marciais', 'Arte marcial'], ['combate-armado', 'Combate armado'], ['dadivas', 'Dádiva ou maldição']];
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
   return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';

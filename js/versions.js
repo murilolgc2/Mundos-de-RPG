@@ -1,5 +1,14 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.14.0', date: '2026-12-27', title: 'Vínculos, árvore, transformação e cópia entre mundos', changes: [
+    'O que está oculto numa ficha mostra o nome sem link, com “?” ao passar o mouse; o resto mostra ícone e nome.',
+    'Sub-raça como subtítulo da raça; clã antes do nome e família depois, na cor do ícone.',
+    'Várias afiliações, famílias e clãs; com dois clãs, o fundo na árvore é dividido.',
+    'Na árvore: irmãos, Criador e Criação; raças e criaturas têm árvore própria.',
+    'Habilidades podem mudar de categoria e ser reaproveitadas; nova aba Dádivas e Maldições.',
+    'NPCs recebem equipamentos; raças transformadoras têm imagem e título alternativos.',
+    'Pesquisa nas abas, acesso de uma ficha a um jogador e cópia para outro RPG.',
+  ] },
   { version: '0.13.0', date: '2026-12-26', title: 'Criação pelos jogadores, miniaturas e importação do Kanka', changes: [
     'Jogadores criam NPCs, clãs e famílias, equipamentos, afiliações e livros de história, e cuidam do que criaram.',
     'Ao escolher a foto, dá para ajustar o foco e o zoom da miniatura, usada nos itens e nas menções.',

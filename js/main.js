@@ -66,7 +66,7 @@ function listen() {
   channel = null;
   if (!user) return;
   let wait;
-  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { const at = parseRoute(location.hash); if (['home', 'rpg'].includes(at.view) && at.section !== 'importar') render(true); }, 300); };
+  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { const at = parseRoute(location.hash); if (['home', 'rpg'].includes(at.view) && !['importar', 'exportar'].includes(at.section)) render(true); }, 300); };
   channel = db.channel('grupo')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rpgs' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'rpg_members' }, changed)
@@ -74,6 +74,7 @@ function listen() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'abilities' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'relations' }, changed)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, changed)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'entry_access' }, changed)
     .subscribe();
 }
 
@@ -88,7 +89,7 @@ document.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); }
 document.addEventListener('click', (e) => { if (pressedOutside && outside(e)) e.target.close(); });
 window.addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); render(); });
 document.addEventListener('close', () => { if (stale) setTimeout(() => render(true), 0); }, true);
-window.addEventListener('focus', () => { const at = parseRoute(location.hash); if (user && at.view === 'rpg' && at.section !== 'importar') render(true); });
+window.addEventListener('focus', () => { const at = parseRoute(location.hash); if (user && at.view === 'rpg' && !['importar', 'exportar'].includes(at.section)) render(true); });
 db.auth.onAuthStateChange((_event, session) => {
   const next = session?.user ?? null;
   if (next?.id === user?.id && turn) return;

@@ -7,6 +7,7 @@ import { content } from './content.js';
 import { dashboard } from './dashboard.js';
 import { timeline } from './timeline.js';
 import { importer } from './importer.js';
+import { exporter } from './copy.js';
 import { removeImages } from './images.js';
 
 export function login() {
@@ -79,7 +80,7 @@ function sidebar(rpgs, found, section, userName, manager) {
     <button class="menu ghost" aria-expanded="false">☰ Menu</button>
     <nav>${link('painel', 'Painel', '⌂')}
       ${SECTIONS.map((g) => `<h3>${g.group}</h3>${g.items.map((i) => link(...i)).join('')}`).join('')}
-      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}${manager ? link('importar', 'Importar do Kanka', '⤓') : ''}
+      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}${manager ? link('importar', 'Importar do Kanka', '⤓') + link('exportar', 'Copiar para outro RPG', '⤒') : ''}
       <p class="muted">${esc(userName)}</p></nav></aside>`;
 }
 
@@ -90,7 +91,9 @@ export async function rpg(user, route, isCurrent, refresh) {
   const found = rpgs.find((r) => r.id === id);
   if (!found) { toast('Você não tem acesso a esse RPG.'); location.hash = '#/'; return; }
   const members = await must(db.from('rpg_members').select('user_id, role, sections, gm_view, profiles(name)').eq('rpg_id', id).order('joined_at'));
-  const can = permissions(user.id, found, members.find((m) => m.user_id === user.id));
+  const access = await must(db.from('entry_access').select('entry_id,user_id').eq('rpg_id', id));
+  const can = permissions(user.id, found, members.find((m) => m.user_id === user.id), new Set(access.filter((a) => a.user_id === user.id).map((a) => a.entry_id)));
+  const people = members.map((m) => ({ ...m, name: m.profiles?.name ?? 'Jogador', owner: m.user_id === found.owner_id }));
   const invite = can.manager && section === 'participantes' ? await must(db.from('rpg_invites').select('code').eq('rpg_id', id).single()) : null;
   if (!isCurrent()) return;
 
@@ -106,11 +109,15 @@ export async function rpg(user, route, isCurrent, refresh) {
   } else if (section === 'importar' && can.manager) {
     page = importer({ found, can });
     body = page.html;
-  } else if (section === 'mapa' || section === 'importar') {
-    body = `<h1>${findSection(section)?.[1] ?? 'Importar do Kanka'}</h1><section class="panel empty"><p>${section === 'mapa' ? 'Esta área ainda está em construção.' : 'Só o mestre e o adm podem importar.'}</p>
+  } else if (section === 'exportar' && can.manager) {
+    page = await exporter({ found, can, user });
+    if (!isCurrent()) return;
+    body = page.html;
+  } else if (['mapa', 'importar', 'exportar'].includes(section)) {
+    body = `<h1>${findSection(section)?.[1] ?? 'Só para o mestre'}</h1><section class="panel empty"><p>${section === 'mapa' ? 'Esta área ainda está em construção.' : 'Só o mestre e o adm usam esta área.'}</p>
       <a href="#/rpg/${id}">Voltar ao painel</a></section>`;
   } else {
-    page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can });
+    page = await (section === 'painel' ? dashboard : section === 'linha-do-tempo' ? timeline : content)({ found, section, item, can, members: people, access });
     if (!isCurrent()) return;
     body = page.html;
   }

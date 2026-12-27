@@ -1,6 +1,14 @@
 // Parentesco calculado a partir das ligações. Cada linha diz: "relative_id é <role> de person_id".
 export const ROLES = [['pai', 'Pai'], ['mae', 'Mãe'], ['filho', 'Filho'], ['filha', 'Filha'], ['esposo', 'Esposo'], ['esposa', 'Esposa'],
-  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima']];
+  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima'], ['irmao', 'Irmão'], ['irma', 'Irmã'], ['criador', 'Criador(a)'], ['criacao', 'Criação']];
+export const SIBLING = ['irmao', 'irma'];
+export const CREATION = ['criador', 'criacao'];
+// Criador → criação. Não é laço de sangue: não entra no parentesco de família nem na sucessão.
+export const creationEdges = (rows) => rows.flatMap((r) => r.role === 'criador' ? [{ parent: r.relative_id, child: r.person_id }]
+  : r.role === 'criacao' ? [{ parent: r.person_id, child: r.relative_id }] : []);
+// Irmãos marcados à mão contam como filhos de um pai em comum desconhecido.
+export const bloodEdges = (rows) => [...parentEdges(rows), ...rows.filter((r) => SIBLING.includes(r.role))
+  .flatMap((r) => [r.person_id, r.relative_id].map((child) => ({ parent: `~${r.id ?? r.person_id + r.relative_id}`, child, adopted: false })))];
 export const COUPLE = ['esposo', 'esposa', 'ex_esposo', 'ex_esposa', 'amante'];
 const PARTNER = { esposo: ['Esposo', 'Esposa', 'Cônjuge'], ex: ['Ex-esposo', 'Ex-esposa', 'Ex-cônjuge'], amante: ['Amante', 'Amante', 'Amante'] };
 const between = (r, a, b) => (r.person_id === a && r.relative_id === b) || (r.person_id === b && r.relative_id === a);
@@ -14,8 +22,8 @@ export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [
 function gender(rows, id, sexes) {
   if (sexes[id]) return sexes[id] === 'f' ? 1 : 0;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
-  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo'].includes(role))) return 0;
-  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa'].includes(role)) ? 1 : 2;
+  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao'].includes(role))) return 0;
+  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa', 'irma'].includes(role)) ? 1 : 2;
 }
 
 // Antepassados (ou descendentes) de alguém, com a distância em gerações. Visita cada um uma vez.
@@ -36,7 +44,12 @@ const NEPHEWS = [['Sobrinho', 'Sobrinha', 'Sobrinho(a)'], ['Sobrinho-neto', 'Sob
 // O que "other" é de "id". Devolve null quando não há parentesco conhecido.
 export function kinship(rows, id, other, sexes = {}) {
   if (id === other) return null;
-  const blood = bloodKin(rows, id, other, sexes);
+  let blood = bloodKin(rows, id, other, sexes);
+  const made = creationEdges(rows).find((e) => (e.parent === id && e.child === other) || (e.parent === other && e.child === id));
+  if (made) {
+    const word = made.child === other ? 'Criação' : ['Criador', 'Criadora', 'Criador(a)'][gender(rows, other, sexes)];
+    blood = blood ? `${word} (${blood})` : word;
+  }
   const couple = rows.find((r) => COUPLE.includes(r.role) && between(r, id, other));
   if (!couple) return blood;
   const kind = couple.role === 'amante' ? 'amante' : couple.role.startsWith('ex_') ? 'ex' : 'esposo';
@@ -45,7 +58,7 @@ export function kinship(rows, id, other, sexes = {}) {
 }
 
 function bloodKin(rows, id, other, sexes) {
-  const edges = parentEdges(rows);
+  const edges = bloodEdges(rows);
   const g = gender(rows, other, sexes);
   const mineUp = reach(edges, id);
   let best;
@@ -77,7 +90,7 @@ function bloodKin(rows, id, other, sexes) {
 // Linhas da árvore, da geração mais antiga para a mais nova. Casais (e pais do mesmo filho) andam juntos,
 // e irmãos ficam lado a lado, do mais velho para o mais novo.
 export function generations(rows, members, ages = {}) {
-  const edges = parentEdges(rows);
+  const edges = [...parentEdges(rows), ...creationEdges(rows)];
   const ids = new Set(members);
   for (const id of ids) for (const r of rows) {
     if (r.person_id === id) ids.add(r.relative_id);
@@ -88,6 +101,7 @@ export function generations(rows, members, ages = {}) {
   const join = (a, b) => { if (a !== b && links.has(a) && links.has(b)) { links.get(a).add(b); links.get(b).add(a); } };
   for (const r of rows) if (COUPLE.includes(r.role)) join(r.person_id, r.relative_id);
   const lineage = (x, y) => reach(inside, x).has(y) || reach(inside, y).has(x);
+  for (const r of rows) if (SIBLING.includes(r.role) && !lineage(r.person_id, r.relative_id)) join(r.person_id, r.relative_id);
   for (const e of inside) for (const o of inside) if (o.child === e.child && !lineage(e.parent, o.parent)) join(e.parent, o.parent);
 
   // Cada grupo começa por quem tem menos ligações, para quem tem dois pares ficar no meio.

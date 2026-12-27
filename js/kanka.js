@@ -77,7 +77,8 @@ const ROLE_WORDS = [
   [/^(husband|marido|esposo)$/, 'esposo'], [/^(wife|esposa)$/, 'esposa'], [/^(lover|amante)$/, 'amante'],
   [/^(father|pai)( adotivo| adoptive)?$|^(adoptive|adopted) father$/, 'pai'], [/^(mother|mãe|mae)( adotiva)?$|^(adoptive|adopted) mother$/, 'mae'],
   [/^(son|filho)( adotivo)?$|^(adoptive|adopted) son$/, 'filho'], [/^(daughter|filha)( adotiva)?$|^(adoptive|adopted) daughter$/, 'filha'],
-  [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'],
+  [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'], [/^(brother|irmão|irmao)$/, 'irmao'], [/^(sister|irmã|irma)$/, 'irma'],
+  [/^(creator|criador|criadora)$/, 'criador'], [/^(creation|criação|criacao)$/, 'criacao'],
 ];
 export const familyRole = (text) => {
   const value = String(text ?? '').trim().toLowerCase();
@@ -145,10 +146,10 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
       const orgs = (data.organisationMemberships ?? []).filter((m) => model('organisations', m.organisation_id));
       [links.race, links.race2] = races;
       [links.clan] = clans;
+      if (clans.length > 1) links.clans = clans.slice(1);
       if (orgs.length) { links.afil = model('organisations', orgs[0].organisation_id).key; if (orgs[0].role) sheet.afil_cargo = String(orgs[0].role).slice(0, 80); }
+      if (orgs.length > 1) links.afils = orgs.slice(1).map((m) => ({ key: model('organisations', m.organisation_id).key, cargo: String(m.role ?? '').slice(0, 80) }));
       skip('Raças além da segunda', races.length - 2);
-      skip('Famílias além da primeira', clans.length - 1);
-      skip('Afiliações além da primeira', orgs.length - 1);
       if (data.title) sheet.titulo = String(data.title).slice(0, 80);
       const age = String(data.age ?? '').trim();
       if (/^\d{1,7}$/.test(age)) sheet.idade = age; else if (age) skip('Idades que não são um número');
@@ -184,7 +185,8 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
     for (const r of item.entity.relationships ?? []) {
       const other = byEntity(r.target_id);
       const family = familyRole(r.relation);
-      const people = [item, other].every((p) => ['npcs', 'personagens'].includes(p?.kind));
+      const kinds = ['criador', 'criacao'].includes(family?.role) ? ['npcs', 'personagens', 'racas', 'bestiario'] : ['npcs', 'personagens'];
+      const people = [item, other].every((p) => kinds.includes(p?.kind));
       if (family && people && other !== item) relations.push({ from: item.key, to: other.key, ...family });
       else skip('Ligações que não são parentesco ou apontam para fora');
     }
