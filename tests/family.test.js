@@ -47,3 +47,10 @@ test('tio e tia marcados à mão valem nos dois sentidos e ficam uma geração a
   const levels = generations(rows, ['eu']);
   assert.deepEqual(levels.map((l) => [...l].sort()), [['beto', 'joao', 'rosa'], ['eu']]);
 });
+test('avós, bisavós e tataravós marcados à mão, nos dois sentidos e nas gerações certas', () => {
+  const rows = [r('eu', 'avo', 'a'), r('eu', 'avo_f', 'b'), r('eu', 'bisavo_f', 'c'), r('eu', 'tataravo', 'd'), r('eu', 'pai', 'joao')];
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((x) => kinship(rows, 'eu', x)), ['Avô', 'Avó', 'Bisavó', 'Tataravô']);
+  assert.equal(kinship(rows, 'a', 'eu'), 'Neto(a)');
+  assert.equal(kinship(rows, 'd', 'eu'), 'Tataraneto(a)');
+  assert.deepEqual(generations(rows, ['eu']).map((l) => [...l].sort()), [['d'], ['c'], ['a', 'b'], ['joao'], ['eu']]);
+});

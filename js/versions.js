@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.22.0', date: '2026-12-27', title: 'Avós na árvore', changes: [
+    'Dá para marcar avô e avó, bisavô e bisavó, tataravô e tataravó, mesmo sem os pais cadastrados.',
+  ] },
   { version: '0.21.0', date: '2026-12-27', title: 'Várias formas', changes: [
     'A raça metamorfa define o número de formas, e cada personagem ou NPC dela já começa com ele.',
     'No botão Formas dá para pôr título e imagem em cada uma. O número de um personagem só o mestre ou adm muda.',

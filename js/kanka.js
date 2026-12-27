@@ -81,7 +81,8 @@ const ROLE_WORDS = [
   [/^(husband|marido|esposo)$/, 'esposo'], [/^(wife|esposa)$/, 'esposa'], [/^(lover|amante)$/, 'amante'],
   [/^(father|pai)( adotivo| adoptive)?$|^(adoptive|adopted) father$/, 'pai'], [/^(mother|mãe|mae)( adotiva)?$|^(adoptive|adopted) mother$/, 'mae'],
   [/^(son|filho)( adotivo)?$|^(adoptive|adopted) son$/, 'filho'], [/^(daughter|filha)( adotiva)?$|^(adoptive|adopted) daughter$/, 'filha'],
-  [/^(uncle|tio)$/, 'tio'], [/^(aunt|tia)$/, 'tia'], [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'], [/^(brother|irmão|irmao)$/, 'irmao'], [/^(sister|irmã|irma)$/, 'irma'],
+  [/^(grandfather|avô|vô)$/, 'avo'], [/^(grandmother|avó|vó)$/, 'avo_f'], [/^(great[- ]grandfather|bisavô)$/, 'bisavo'], [/^(great[- ]grandmother|bisavó)$/, 'bisavo_f'],
+  [/^(great[- ]great[- ]grandfather|tataravô)$/, 'tataravo'], [/^(great[- ]great[- ]grandmother|tataravó)$/, 'tataravo_f'], [/^(uncle|tio)$/, 'tio'], [/^(aunt|tia)$/, 'tia'], [/^(cousin|primo)$/, 'primo'], [/^prima$/, 'prima'], [/^(brother|irmão|irmao)$/, 'irmao'], [/^(sister|irmã|irma)$/, 'irma'],
   [/^(creator|criador|criadora)$/, 'criador'], [/^(creation|criação|criacao)$/, 'criacao'],
 ];
 export const familyRole = (text) => {

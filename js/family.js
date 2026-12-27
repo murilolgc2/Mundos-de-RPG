@@ -1,6 +1,6 @@
 // Parentesco calculado a partir das ligações. Cada linha diz: "relative_id é <role> de person_id".
 export const ROLES = [['pai', 'Pai'], ['mae', 'Mãe'], ['filho', 'Filho'], ['filha', 'Filha'], ['esposo', 'Esposo'], ['esposa', 'Esposa'],
-  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima'], ['tio', 'Tio'], ['tia', 'Tia'], ['irmao', 'Irmão'], ['irma', 'Irmã'], ['criador', 'Criador(a)'], ['criacao', 'Criação']];
+  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima'], ['tio', 'Tio'], ['tia', 'Tia'], ['avo', 'Avô'], ['avo_f', 'Avó'], ['bisavo', 'Bisavô'], ['bisavo_f', 'Bisavó'], ['tataravo', 'Tataravô'], ['tataravo_f', 'Tataravó'], ['irmao', 'Irmão'], ['irma', 'Irmã'], ['criador', 'Criador(a)'], ['criacao', 'Criação']];
 export const SIBLING = ['irmao', 'irma'];
 export const CREATION = ['criador', 'criacao'];
 // Criador → criação. Não é laço de sangue: não entra no parentesco de família nem na sucessão.
@@ -15,7 +15,11 @@ const between = (r, a, b) => (r.person_id === a && r.relative_id === b) || (r.pe
 const UP = ['pai', 'mae'];
 const DOWN = ['filho', 'filha'];
 const COUSIN = ['primo', 'prima'];
-export const UNCLE = ['tio', 'tia'];
+// Parentes mais velhos que dá para marcar sem cadastrar os pais: quantas gerações acima cada um fica.
+export const ELDERS = { tio: 1, tia: 1, avo: 2, avo_f: 2, bisavo: 3, bisavo_f: 3, tataravo: 4, tataravo_f: 4 };
+export const ELDER = Object.keys(ELDERS);
+const ELDER_M = ['tio', 'avo', 'bisavo', 'tataravo'];
+const ELDER_F = ['tia', 'avo_f', 'bisavo_f', 'tataravo_f'];
 
 export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [{ parent: r.relative_id, child: r.person_id, adopted: r.adopted }]
   : DOWN.includes(r.role) ? [{ parent: r.person_id, child: r.relative_id, adopted: r.adopted }] : []);
@@ -23,8 +27,8 @@ export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [
 function gender(rows, id, sexes) {
   if (sexes[id]) return sexes[id] === 'f' ? 1 : 0;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
-  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao', 'tio'].includes(role))) return 0;
-  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa', 'irma', 'tia'].includes(role)) ? 1 : 2;
+  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao', ...ELDER_M].includes(role))) return 0;
+  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa', 'irma', ...ELDER_F].includes(role)) ? 1 : 2;
 }
 
 // Antepassados (ou descendentes) de alguém, com a distância em gerações. Visita cada um uma vez.
@@ -68,9 +72,14 @@ function bloodKin(rows, id, other, sexes) {
     if (a && (!best || a.d + b.d < best.m + best.n)) best = { m: a.d, n: b.d, adopted: a.adopted || b.adopted };
   }
   if (!best) {
-    // Tio ou tia marcados à mão, sem os pais cadastrados.
-    const uncle = rows.find((r) => UNCLE.includes(r.role) && between(r, id, other));
-    if (uncle) return uncle.relative_id === other ? ['Tio', 'Tia'][uncle.role === 'tia' ? 1 : 0] : ['Sobrinho', 'Sobrinha', 'Sobrinho(a)'][g];
+    // Tios e avós marcados à mão, sem os pais cadastrados.
+    const elder = rows.find((r) => ELDER.includes(r.role) && between(r, id, other));
+    if (elder) {
+      const gap = ELDERS[elder.role];
+      const uncle = gap === 1;
+      if (elder.relative_id === other) return (uncle ? UNCLES[0] : DIRECT_UP[gap - 1])[ELDER_F.includes(elder.role) ? 1 : 0];
+      return (uncle ? NEPHEWS[0] : DIRECT_DOWN[gap - 1])[g];
+    }
     const row = rows.find((r) => COUSIN.includes(r.role) && ((r.person_id === id && r.relative_id === other) || (r.person_id === other && r.relative_id === id)));
     return row ? `${['Primo', 'Prima', 'Primo(a)'][g]} de ${row.degree}º grau` : null;
   }
@@ -122,16 +131,16 @@ export function generations(rows, members, ages = {}) {
     }
     groups.push(list);
   }
-  // Tios marcados à mão não são pais, mas ficam uma geração acima.
-  const uncles = rows.filter((r) => UNCLE.includes(r.role) && ids.has(r.person_id) && ids.has(r.relative_id)).map((r) => ({ parent: r.relative_id, child: r.person_id }));
-  const above2 = [...inside, ...uncles];
-  const between2 = above2.map((e) => [group.get(e.parent), group.get(e.child)]).filter(([p, c]) => p !== c);
+  // Tios e avós marcados à mão não são pais, mas ficam as suas gerações acima.
+  const elders = rows.filter((r) => ELDER.includes(r.role) && ids.has(r.person_id) && ids.has(r.relative_id)).map((r) => ({ parent: r.relative_id, child: r.person_id, gap: ELDERS[r.role] }));
+  const above2 = [...inside, ...elders];
+  const between2 = above2.map((e) => [group.get(e.parent), group.get(e.child), e.gap ?? 1]).filter(([p, c]) => p !== c);
   const level = groups.map(() => 0);
-  for (let pass = 0; pass < groups.length; pass++) for (const [p, c] of between2) if (level[c] <= level[p]) level[c] = Math.min(level[p] + 1, groups.length);
+  for (let pass = 0; pass < groups.length; pass++) for (const [p, c, gap] of between2) if (level[c] < level[p] + gap) level[c] = Math.min(level[p] + gap, groups.length * 4);
   groups.forEach((_, g) => {
     if (between2.some(([, c]) => c === g)) return;
-    const below = between2.filter(([p]) => p === g).map(([, c]) => level[c]);
-    if (below.length) level[g] = Math.min(...below) - 1;
+    const below = between2.filter(([p]) => p === g).map(([, c, gap]) => level[c] - gap);
+    if (below.length) level[g] = Math.min(...below);
   });
   const order = [...ids];
   const result = [];
