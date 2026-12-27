@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.15.0', date: '2026-12-27', title: 'Eventos, Missões e mais histórias', changes: [
+    'Novas abas Eventos e Missões, logo abaixo de História.',
+    'Na ficha do personagem dá para escrever várias histórias, além de Origem, Passado e Trajetória.',
+    'Eventos que citam um personagem aparecem na ficha dele.',
+    'A importação do Kanka passa a trazer eventos e missões.',
+  ] },
   { version: '0.14.0', date: '2026-12-27', title: 'Vínculos, árvore, transformação e cópia entre mundos', changes: [
     'O que está oculto numa ficha mostra o nome sem link, com “?” ao passar o mouse; o resto mostra ícone e nome.',
     'Sub-raça como subtítulo da raça; clã antes do nome e família depois, na cor do ícone.',

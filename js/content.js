@@ -22,6 +22,7 @@ const kindFilter = {};
 const searches = {};
 const transformed = new Set(); // quem está sendo visto na forma transformada
 
+const NO_TRAITS = ['historias', 'eventos', 'missoes']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
 const abilityList = (list, url, canEdit, targets) => list.length ? `<ul class="abilities">${list.map((a) => a.locked
   ? `<li><div class="thumb"><span class="initial unknown">?</span></div><div><strong class="locked" data-locked tabindex="0">${esc(a.name)}</strong></div></li>`
@@ -123,11 +124,11 @@ export async function content(ctx) {
       const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>` : ''}${section === 'npcs' ? `${races}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}` : ''}`;
-      const choose = editable && section !== 'historias' ? `<button data-choose>Selecionar habilidade ou magia</button>` : '';
+      const choose = editable && !NO_TRAITS.includes(section) ? `<button data-choose>Selecionar habilidade ou magia</button>` : '';
       const buttons = editable ? `<div class="row">${choose}<button data-new-ability>+ Criar habilidade</button></div>` : '';
       const listed = person ? abilities.filter((a) => automatic(a) || picked.has(a.id)) : abilities.filter((a) => a.entry_id === entry.id || picked.has(a.id));
       const lockedPowers = stubs.filter((s) => s.kind === 'habilidade' && picked.has(s.id));
-      const traits = section === 'historias' ? '' : `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
+      const traits = NO_TRAITS.includes(section) ? '' : `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
         ${person ? grouped(listed, lockedPowers.length ? '' : 'Nenhuma habilidade ainda.') : abilityList(listed, url, canEditAbility, targets)}${lockedPowers.length ? abilityList(lockedPowers, url, canEditAbility, targets) : ''}`;
       const gear = section === 'npcs' ? equipment(entry).map((id) => byId[id]).filter(Boolean) : [];
       const bag = section === 'npcs' ? String(entry.sheet?.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean) : [];
@@ -136,6 +137,9 @@ export async function content(ctx) {
         : section === 'clas' ? entries.filter((e) => clanIds(e).includes(entry.id)) : [];
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${belongs.length ? `<p>${belongs.map((m) => `${link(m)}${titles[m.id] ? ` (${titles[m.id]})` : ''}`).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
       const chapters = ['personagens', 'historias'].includes(section) ? storiesHtml({ entry, stories, calendar, targets, editable }) : '';
+      // Os eventos que citam este personagem (com {) aparecem logo abaixo das histórias dele.
+      const cited = player ? entries.filter((e) => e.kind === 'eventos' && e.description.includes(`{#${entry.id}}`)) : [];
+      const events = player ? `<h2>Eventos</h2>${cited.length ? `<ul>${cited.map((e) => `<li>${link(e)}</li>`).join('')}</ul>` : '<p class="muted">Nenhum evento cita este personagem. Digite { no texto de um evento para citar.</p>'}` : '';
       // Membros de uma afiliação são quem a escolheu na própria ficha.
       const affiliates = section !== 'afiliacoes' ? '' : `<h2>Membros</h2><p>${entries.flatMap((e) => affiliations(e).filter((a) => a.id === entry.id)
         .map((a) => `${link(e)}${a.cargo ? ` (${esc(a.cargo)})` : ''}`)).join(', ') || 'Ninguém ainda.'}</p>`;
@@ -161,7 +165,7 @@ export async function content(ctx) {
       html = `<div class="head"><a href="${base}">‹ ${label}</a><div class="row end">${top}</div></div>
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
-          <article class="paper"><h2>História</h2>${prose(entry.description) || '<p>Sem resumo ainda.</p>'}${chapters}${traits}</article>`
+          <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id]) : ''}${section === 'racas' ? raceInfo(entry) : ''}
           <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${info}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }

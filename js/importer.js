@@ -7,7 +7,7 @@ import { findSection } from './lib.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const LOOSE = [['', 'Descobrir sozinho'], ['characters', 'Personagens'], ['families', 'Famílias'], ['organisations', 'Organizações'], ['races', 'Raças'],
-  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['abilities', 'Habilidades']];
+  ['creatures', 'Criaturas'], ['items', 'Itens'], ['journals', 'Diários'], ['events', 'Eventos'], ['quests', 'Missões'], ['abilities', 'Habilidades']];
 
 async function readFiles(list) {
   const files = [];
@@ -136,7 +136,7 @@ const leftOut = (notes) => Object.entries(notes).map(([label, n]) => `<li>${esc(
 export function importer({ found, can }) {
   const html = `<h1>Importar do Kanka</h1>
     <section class="panel"><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
-      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários e habilidades). O resto é descartado e listado.</p>
+      Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos e missões). O resto é descartado e listado.</p>
     <label>Arquivos<input type="file" data-files accept=".json,.zip" multiple></label>
     <label>Personagens do Kanka entram como<select data-characters><option value="npcs">NPCs</option><option value="personagens">Personagens</option></select></label>
     <label>Arquivos soltos são<select data-loose>${LOOSE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>

@@ -18,8 +18,9 @@ export function storiesHtml({ entry, stories, calendar, targets, editable }) {
   if (entry.kind === 'historias') {
     return `<div class="head"><h2>Histórias</h2>${add('', '+ Escrever história')}</div>${own.map(one).join('') || '<p>Nenhuma história escrita ainda.</p>'}`;
   }
-  return CATEGORIES.map(([key, label]) => {
-    const list = own.filter((s) => s.category === key);
+  // No personagem, "História" junta quantas histórias quiser, além das três partes da vida.
+  return [['', 'História'], ...CATEGORIES].map(([key, label]) => {
+    const list = own.filter((s) => (s.category ?? '') === key);
     return `<div class="head"><h2>${label}</h2>${add(key, '+ Escrever')}</div>${list.map(one).join('') || '<p class="muted">Nada escrito ainda.</p>'}`;
   }).join('');
 }
@@ -42,7 +43,7 @@ export function editStory(root, { story, entry, category, calendar, targets, can
   const end = story && story.end_year !== null ? { mes: story.end_month, ano: story.end_year } : null;
   const dialog = openDialog(root, `<form><h2>${story ? 'Editar história' : 'Nova história'}</h2>
     <label>Título<input name="title" required maxlength="120" value="${esc(story?.title)}"></label>
-    ${entry.kind === 'personagens' ? `<label>Parte da vida<select name="category">${CATEGORIES.map(([v, t]) => `<option value="${v}" ${v === (story?.category ?? category) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+    ${entry.kind === 'personagens' ? `<label>Parte da vida<select name="category">${[['', 'História'], ...CATEGORIES].map(([v, t]) => `<option value="${v}" ${v === (story ? story.category ?? '' : category) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
     <label class="check"><input type="checkbox" name="range" ${end ? 'checked' : ''}> A história tem início e fim</label>
     ${dateFields('start', 'Data', start, calendar, { required: true })}
     <div data-end>${dateFields('end', 'Fim', end, calendar)}</div>
@@ -58,7 +59,7 @@ export function editStory(root, { story, entry, category, calendar, targets, can
     if (to && order(to.ano, to.mes) < order(from.ano, from.mes)) { toast('O fim não pode ser antes do início.'); return false; }
     const values = { title, body: encode(el.elements.body.value.trim(), targets), start_year: from.ano, start_month: from.mes,
       end_year: to?.ano ?? null, end_month: to?.mes ?? null,
-      ...(entry.kind === 'personagens' ? { category: el.elements.category.value } : {}),
+      ...(entry.kind === 'personagens' ? { category: el.elements.category.value || null } : {}),
       ...(canHide ? { hidden: el.elements.hidden.checked } : {}) };
     const query = story ? db.from('stories').update(values).eq('id', story.id).eq('updated_at', story.updated_at)
       : db.from('stories').insert({ rpg_id: entry.rpg_id, entry_id: entry.id, ...values });

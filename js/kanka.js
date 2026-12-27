@@ -1,8 +1,8 @@
 // Lê a exportação do Kanka e separa o que tem lugar no site do que fica de fora. Sem tela e sem banco.
 
 // Pasta da exportação → aba do site. O resto é listado como deixado de fora.
-export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades' };
-const OTHERS = { locations: 'Locais', notes: 'Notas', events: 'Eventos', calendars: 'Calendários', quests: 'Missões', tags: 'Etiquetas', maps: 'Mapas', timelines: 'Linhas do tempo',
+export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes' };
+const OTHERS = { locations: 'Locais', notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', maps: 'Mapas', timelines: 'Linhas do tempo',
   conversations: 'Conversas', dice_rolls: 'Rolagens de dados', attribute_templates: 'Modelos de atributos', bookmarks: 'Atalhos', whiteboards: 'Quadros brancos' };
 const METADATA = /(^|\/)(info|campaign)\.json$|(^|\/)(settings|gallery)\//;
 

@@ -1,7 +1,7 @@
 export const SECTIONS = [
   { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['mapa', 'Mapa', '🗺']] },
   { group: 'Poderes', items: [['magia', 'Magia', '✦'], ['armas', 'Equipamentos', '⚔'], ['artes-marciais', 'Artes marciais', '✊'], ['combate-armado', 'Combate armado', '🛡'], ['dadivas', 'Dádivas e Maldições', '✧'], ['habilidades', 'Habilidades', '★']] },
-  { group: 'Tempo', items: [['historias', 'História', '📖'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
+  { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
 export const findSection = (slug) => SECTIONS.flatMap((g) => g.items).find((i) => i[0] === slug);
 
@@ -125,7 +125,7 @@ export function balance(cards) {
 }
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['armas', 'Equipamento'], ['artes-marciais', 'Arte marcial'],
-  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['dadivas', 'Dádiva ou maldição']];
+  ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['dadivas', 'Dádiva ou maldição']];
 // Categoria que uma habilidade pode receber, além da origem.
 export const ABILITY_CATEGORIES = [['magia', 'Magia'], ['artes-marciais', 'Arte marcial'], ['combate-armado', 'Combate armado'], ['dadivas', 'Dádiva ou maldição']];
 export const originLabel = (kind, entry) => {
