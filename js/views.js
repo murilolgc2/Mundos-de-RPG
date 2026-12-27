@@ -80,7 +80,7 @@ function sidebar(rpgs, found, section, userName, manager) {
     <button class="menu ghost" aria-expanded="false">☰ Menu</button>
     <nav>${link('painel', 'Painel', '⌂')}
       ${SECTIONS.map((g) => `<h3>${g.group}</h3>${g.items.map((i) => link(...i)).join('')}`).join('')}
-      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}${manager ? link('importar', 'Importar do Kanka', '⤓') + link('exportar', 'Copiar para outro RPG', '⤒') : ''}
+      <h3>Mesa</h3>${link('participantes', 'Participantes', '👥')}${manager ? link('importar', 'Importar', '⤓') + link('exportar', 'Exportar', '⤒') : ''}
       <p class="muted">${esc(userName)}</p></nav></aside>`;
 }
 

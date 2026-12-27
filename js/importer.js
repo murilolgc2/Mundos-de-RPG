@@ -3,7 +3,9 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { upload, removeImages } from './images.js';
 import { readZip, plan, mentions, pinPosition, KINDS } from './kanka.js';
-import { findSection } from './lib.js';
+import { findSection, SECTIONS } from './lib.js';
+import { read as readBundle } from './bundle.js';
+import { run as bring, summary } from './copy.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 const LOOSE = [['', 'Descobrir sozinho'], ['characters', 'Personagens'], ['families', 'Famílias'], ['organisations', 'Organizações'], ['races', 'Raças'],
@@ -163,15 +165,54 @@ const counts = (items) => {
 const leftOut = (notes) => Object.entries(notes).map(([label, n]) => `<li>${esc(label)}: <strong>${n}</strong></li>`).join('');
 
 export function importer({ found, can }) {
-  const html = `<h1>Importar do Kanka</h1>
-    <section class="panel"><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
+  const html = `<h1>Importar</h1>
+    <section class="panel" data-book><h2>Arquivo do Livro dos Mundos</h2>
+      <p>O <strong>.json</strong> criado em “Exportar” por quem quer lhe mandar um mundo ou alterações. Nada é apagado aqui.</p>
+      <label>Arquivo<input type="file" data-book-file accept=".json"></label>
+      <label class="check"><input type="checkbox" data-book-update> Atualizar o que já existe aqui com o mesmo nome</label>
+      <button data-book-go>Importar arquivo</button><p data-book-progress aria-live="polite"></p></section>
+    <section class="panel"><h2>Do Kanka</h2><p>Envie o <strong>.zip</strong> da exportação em JSON do Kanka (assim as imagens vêm junto) ou os arquivos <strong>.json</strong> soltos.
       Só entra o que tem lugar aqui: ${Object.keys(KINDS).length} tipos (personagens, famílias, organizações, raças, criaturas, itens, diários, habilidades, eventos, missões, locais e mapas). O resto é descartado e listado.</p>
     <label>Arquivos<input type="file" data-files accept=".json,.zip" multiple></label>
     <label>Personagens do Kanka entram como<select data-characters><option value="npcs">NPCs</option><option value="personagens">Personagens</option></select></label>
     <label>Arquivos soltos são<select data-loose>${LOOSE.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
     <button data-read>Ler arquivos</button></section><div data-result></div>`;
 
+  // Envia a imagem que veio dentro do arquivo, como está.
+  const fromFile = (images) => async (path, target) => {
+    const data = images.get(path);
+    if (!data) return null;
+    const blob = await (await fetch(data)).blob();
+    const next = `${target}/${crypto.randomUUID()}.${blob.type.split('/')[1].replace('jpeg', 'jpg')}`;
+    const { error } = await db.storage.from('imagens').upload(next, blob, { contentType: blob.type });
+    return error ? null : next;
+  };
+  function bindBook(root) {
+    const button = root.querySelector('[data-book-go]');
+    const out = root.querySelector('[data-book-progress]');
+    button.onclick = async () => {
+      const file = root.querySelector('[data-book-file]').files[0];
+      const update = root.querySelector('[data-book-update]').checked;
+      if (!file) return toast('Escolha o arquivo.');
+      let book;
+      try { book = readBundle(await file.text()); } catch (e) { return toast(e.message); }
+      if (!confirm(`Importar “${book.name}” (${book.data.entries.length} fichas) para “${found.name}”?${update ? ' As fichas com o mesmo nome serão substituídas.' : ''}`)) return;
+      button.disabled = true;
+      const warn = (e) => e.preventDefault();
+      addEventListener('beforeunload', warn);
+      try {
+        const tabs = SECTIONS.flatMap((g) => g.items.map((i) => i[0]));
+        out.textContent = summary(await bring(book.data, found.id, { tabs, update, seesHidden: can.seesHidden }, fromFile(book.images), (text) => { out.textContent = text; }));
+      } catch {
+        out.textContent = 'A importação parou. Verifique a internet e tente de novo.';
+      }
+      removeEventListener('beforeunload', warn);
+      button.disabled = false;
+    };
+  }
+
   function bind(root) {
+    bindBook(root);
     const out = root.querySelector('[data-result]');
     const read = root.querySelector('[data-read]');
     root.querySelectorAll('[data-files], [data-characters], [data-loose]').forEach((el) => { el.onchange = () => { out.innerHTML = ''; }; });

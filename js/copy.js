@@ -1,22 +1,34 @@
-// Copiar o conteúdo deste mundo para outro em que o usuário também é mestre ou adm.
+// Levar o conteúdo deste mundo para outro: direto, quando o usuário é mestre ou adm dos dois, ou num arquivo .json.
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { SECTIONS } from './lib.js';
 import { removeImages } from './images.js';
+import { FORMAT, TABLES, select, imagePaths } from './bundle.js';
 import { remap, match } from './remap.js';
 
 const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo');
 const ENTRY = ['name', 'item_type', 'clan_type', 'succession', 'hidden', 'crop'];
 const ABILITY = ['name', 'type', 'category', 'hidden', 'crop'];
 const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
-const load = (rpg) => Promise.all(['entries', 'abilities', 'relations', 'stories', 'pins'].map((t) => must(db.from(t).select('*').eq('rpg_id', rpg))));
+// O banco entrega no máximo mil linhas por vez.
+const rows = async (table, rpg) => {
+  const all = [];
+  for (;;) {
+    const page = await must(db.from(table).select('*').eq('rpg_id', rpg).order(table === 'entry_access' ? 'entry_id' : 'id').range(all.length, all.length + 999));
+    all.push(...page);
+    if (page.length < 1000) return all;
+  }
+};
+export const load = async (rpg) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await rows(t, rpg)])));
 
-async function run(source, target, { tabs, update, seesHidden }, progress) {
-  const [[entries, abilities, relations, stories, pins], [theirs, theirPowers, , theirStories, theirPins]] = await Promise.all([load(source), load(target)]);
+// source: o que vem de outro mundo. getImage(caminho, destino) grava a imagem lá e devolve o novo caminho.
+export async function run(source, target, { tabs, update, seesHidden }, getImage, progress) {
+  const { entries, abilities, relations, stories, pins } = source;
+  const { entries: theirs, abilities: theirPowers, stories: theirStories, pins: theirPins } = await load(target);
   const failed = [];
   let skipped = 0;
   let copied = 0;
-  const known = new Set([...entries, ...abilities].map((r) => r.id));
+  const known = new Set(source.known ?? [...entries, ...abilities].map((r) => r.id));
   const map = new Map();
   // Liga o que já existe no destino, mesmo fora das abas escolhidas.
   for (const e of entries) { const old = match(theirs, e, (d) => d.kind === e.kind); if (old) map.set(e.id, old.id); }
@@ -24,9 +36,8 @@ async function run(source, target, { tabs, update, seesHidden }, progress) {
 
   const image = async (path) => {
     if (!path) return null;
-    const next = `${target}/${crypto.randomUUID()}.${path.split('.').pop()}`;
-    const { error } = await db.storage.from('imagens').copy(path, next);
-    if (error) { failed.push('uma imagem'); return null; }
+    const next = await getImage(path, target);
+    if (!next) failed.push('uma imagem');
     return next;
   };
   const written = [];
@@ -93,47 +104,101 @@ async function run(source, target, { tabs, update, seesHidden }, progress) {
   return { copied, skipped, failed };
 }
 
-export async function exporter({ found, user }) {
+// Cópia direta: o próprio armazenamento duplica a imagem.
+const copyImage = async (path, target) => {
+  const next = `${target}/${crypto.randomUUID()}.${path.split('.').pop()}`;
+  const { error } = await db.storage.from('imagens').copy(path, next);
+  return error ? null : next;
+};
+const dataUrl = (blob) => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(blob); });
+
+async function download(found, { tabs, hidden, images }, progress) {
+  progress('Lendo o mundo…');
+  const data = select(await load(found.id), tabs, hidden);
+  const paths = images ? imagePaths(data) : [];
+  // O arquivo é montado em pedaços, para não juntar todas as imagens num texto só.
+  const parts = [JSON.stringify({ format: FORMAT, version: 1, name: found.name, ...data }).slice(0, -1), ',"images":{'];
+  let missing = 0;
+  let sent = 0;
+  for (const [i, path] of paths.entries()) {
+    progress(`Imagens: ${i + 1} de ${paths.length}`);
+    const { data: blob } = await db.storage.from('imagens').download(path);
+    if (!blob) { missing++; continue; }
+    parts.push(`${sent++ ? ',' : ''}${JSON.stringify(path)}:${JSON.stringify(await dataUrl(blob))}`);
+  }
+  parts.push('}}');
+  const file = new Blob(parts, { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = `${found.name.normalize('NFD').replace(/[^\w -]/g, '').trim() || 'mundo'}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return `Arquivo criado com ${data.entries.length} fichas e ${sent} imagens (${Math.max(1, Math.round(file.size / 1024 / 1024))} MB).${missing ? ` ${missing} imagens não puderam ser lidas.` : ''}`;
+}
+
+const tabFields = `<fieldset><legend>O que levar</legend>${TABS.map(([v, t]) => `<label class="check"><input type="checkbox" name="tab" value="${v}" checked> ${t}</label>`).join('')}</fieldset>`;
+
+// Envolve um envio demorado: trava o botão e avisa se tentarem sair no meio.
+function busy(form, job, failure) {
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const out = form.querySelector('[data-progress]');
+    const button = form.querySelector('button');
+    const warn = (e) => e.preventDefault();
+    button.disabled = true;
+    addEventListener('beforeunload', warn);
+    try {
+      const end = await job(new FormData(form), (text) => { out.textContent = text; });
+      if (end) out.textContent = end;
+    } catch {
+      out.textContent = failure;
+    }
+    removeEventListener('beforeunload', warn);
+    button.disabled = false;
+  };
+}
+
+export async function exporter({ found, can, user }) {
   const [rpgs, mine] = await Promise.all([
     must(db.from('rpgs').select('id,name,owner_id').order('name')),
     must(db.from('rpg_members').select('rpg_id,role,gm_view').eq('user_id', user.id)),
   ]);
   const role = Object.fromEntries(mine.map((m) => [m.rpg_id, m]));
   const targets = rpgs.filter((r) => r.id !== found.id && (r.owner_id === user.id || role[r.id]?.role === 'adm'));
-  const html = `<h1>Copiar para outro RPG</h1>${targets.length ? `<form class="panel" data-copy>
-    <p>Leva fichas, imagens, habilidades, parentescos e histórias deste mundo para outro. Nada é apagado aqui nem lá.</p>
-    <label>Para qual RPG<select name="target">${targets.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
-    <fieldset><legend>O que copiar</legend>${TABS.map(([v, t]) => `<label class="check"><input type="checkbox" name="tab" value="${v}" checked> ${t}</label>`).join('')}</fieldset>
-    <label class="check"><input type="checkbox" name="update"> Atualizar o que já existe lá (substitui o que foi mudado no outro mundo)</label>
-    <button>Copiar</button><p data-progress aria-live="polite"></p></form>`
-    : '<section class="panel empty"><p>Você precisa ser mestre ou adm de um segundo RPG. Crie um em “Seus mundos”.</p></section>'}`;
+  const html = `<h1>Exportar</h1>
+    <form class="panel" data-file><h2>Criar um arquivo .json</h2>
+      <p>Para mandar a outro mestre. Ele entra no RPG dele, abre <strong>Importar</strong> e escolhe o arquivo.</p>
+      ${tabFields}
+      <label class="check"><input type="checkbox" name="images" checked> Levar as imagens</label>
+      ${can.seesHidden ? '<label class="check"><input type="checkbox" name="hidden" checked> Levar também o que está oculto dos jogadores (quem receber o arquivo consegue ler)</label>' : ''}
+      <button>Baixar arquivo</button><p data-progress aria-live="polite"></p></form>
+    ${targets.length ? `<form class="panel" data-copy><h2>Copiar direto para outro RPG seu</h2>
+      <p>Leva fichas, imagens, habilidades, parentescos, histórias e pins. Nada é apagado aqui nem lá.</p>
+      <label>Para qual RPG<select name="target">${targets.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
+      ${tabFields}
+      <label class="check"><input type="checkbox" name="update"> Atualizar o que já existe lá (substitui o que foi mudado no outro mundo)</label>
+      <button>Copiar</button><p data-progress aria-live="polite"></p></form>` : ''}`;
 
   function bind(root) {
+    busy(root.querySelector('[data-file]'), async (data, progress) => {
+      const tabs = data.getAll('tab');
+      if (!tabs.length) { toast('Escolha o que levar.'); return ''; }
+      return download(found, { tabs, hidden: data.has('hidden'), images: data.has('images') }, progress);
+    }, 'Não consegui criar o arquivo. Verifique a internet e tente de novo.');
     const form = root.querySelector('[data-copy]');
     if (!form) return;
-    form.onsubmit = async (event) => {
-      event.preventDefault();
-      const data = new FormData(form);
+    busy(form, async (data, progress) => {
       const target = data.get('target');
       const tabs = data.getAll('tab');
       const update = data.has('update');
-      if (!tabs.length) return toast('Escolha o que copiar.');
-      if (update && !confirm('As fichas com o mesmo nome no outro RPG serão substituídas. Continuar?')) return;
-      const button = form.querySelector('button');
-      const out = form.querySelector('[data-progress]');
-      button.disabled = true;
-      const warn = (e) => e.preventDefault();
-      addEventListener('beforeunload', warn);
-      try {
-        const seesHidden = targets.find((r) => r.id === target).owner_id === user.id || !!role[target]?.gm_view;
-        const end = await run(found.id, target, { tabs, update, seesHidden }, (text) => { out.textContent = text; });
-        out.textContent = `Pronto: ${end.copied} copiados ou atualizados, ${end.skipped} pulados.${end.failed.length ? ` Não consegui: ${end.failed.join(', ')}.` : ''}`;
-      } catch {
-        out.textContent = 'A cópia parou. Verifique a internet e tente de novo.';
-      }
-      removeEventListener('beforeunload', warn);
-      button.disabled = false;
-    };
+      if (!tabs.length) { toast('Escolha o que copiar.'); return ''; }
+      if (update && !confirm('As fichas com o mesmo nome no outro RPG serão substituídas. Continuar?')) return '';
+      const seesHidden = targets.find((r) => r.id === target).owner_id === user.id || !!role[target]?.gm_view;
+      return summary(await run(await load(found.id), target, { tabs, update, seesHidden }, copyImage, progress));
+    }, 'A cópia parou. Verifique a internet e tente de novo.');
   }
   return { html, bind };
 }
+export const summary = (end) => `Pronto: ${end.copied} copiados ou atualizados, ${end.skipped} pulados.${end.failed.length ? ` Não consegui: ${end.failed.join(', ')}.` : ''}`;

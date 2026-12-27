@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.17.0', date: '2026-12-27', title: 'Exportar e importar em arquivo', changes: [
+    'Em Exportar dá para baixar um .json com o mundo (com imagens) e mandar a outro mestre.',
+    'Em Importar, o mestre ou adm escolhe esse arquivo para trazer o conteúdo para o RPG dele.',
+  ] },
   { version: '0.16.0', date: '2026-12-27', title: 'Localizações com mapa', changes: [
     'A aba Mapa virou Localizações: cada local pode ter o seu mapa e ficar dentro de outro.',
     'Nos mapas, qualquer participante põe pins com tipo, texto e ligação com uma ficha; o mestre pode escondê-los.',
