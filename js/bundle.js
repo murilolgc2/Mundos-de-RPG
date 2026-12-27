@@ -19,7 +19,7 @@ export function select(all, tabs, hidden) {
     known: [...all.entries, ...all.abilities].map((r) => r.id),
   };
 }
-export const imagePaths = (data) => [...new Set([...data.entries, ...data.abilities].flatMap((r) => IMAGE_KEYS.map((k) => r[k]).filter(Boolean)))];
+export const imagePaths = (data) => [...new Set([...data.entries, ...data.abilities].flatMap((r) => [...IMAGE_KEYS.map((k) => r[k]), ...(Array.isArray(r.form_images) ? r.form_images : [])].filter(Boolean)))];
 
 // O arquivo vem de fora: confere o formato antes de usar.
 export function read(text) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheetCards, nameParts, affiliations, dominantColor } from '../js/lib.js';
 import { kinship, generations } from '../js/family.js';
-import { leadership, permissions, raceAbilities, canTransform } from '../js/rules.js';
+import { leadership, permissions, raceAbilities, canTransform, formCount } from '../js/rules.js';
 import { remap, match } from '../js/remap.js';
 
 const r = (person_id, role, relative_id) => ({ id: `${person_id}-${relative_id}`, person_id, role, relative_id, adopted: false });
@@ -73,4 +73,12 @@ test('cópia entre mundos troca os ids e retira o que não existe no destino', (
   const rows = [{ id: '1', name: 'Ana', kind: 'npcs' }, { id: '2', name: 'Outra', source_id: 'a', kind: 'npcs' }];
   assert.equal(match(rows, { id: 'a', name: 'Ana' }).id, '2');
   assert.equal(match(rows, { id: 'q', name: 'ana' }).id, '1');
+});
+test('número de formas: o da raça, ou o que o mestre pôs na ficha', () => {
+  const byId = { m: { id: 'm', sheet: { transforma: '1', formas: '4' } }, s: { id: 's', sheet: { origem_id: 'm', origem_tipo: 'subdivisao' } }, a: { id: 'a', sheet: { transforma: '1' } } };
+  assert.equal(formCount({ race_id: 's' }, byId), 4);
+  assert.equal(formCount({ race_id: 'a' }, byId), 2);
+  assert.equal(formCount({ race_id: 'a', sheet: { raca2_id: 'm' } }, byId), 4);
+  assert.equal(formCount({ race_id: 'm', sheet: { num_formas: '1' } }, byId), 1);
+  assert.equal(formCount({ sheet: { num_formas: '99' } }, byId), 10);
 });

@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.21.0', date: '2026-12-27', title: 'Várias formas', changes: [
+    'A raça metamorfa define o número de formas, e cada personagem ou NPC dela já começa com ele.',
+    'No botão Formas dá para pôr título e imagem em cada uma. O número de um personagem só o mestre ou adm muda.',
+  ] },
   { version: '0.20.0', date: '2026-12-27', title: 'Tios, raças metamorfas e lista de raças', changes: [
     'Na árvore genealógica dá para marcar tio e tia.',
     'Se a raça é metamorfa, a criação e a edição de NPCs e personagens aceitam a segunda imagem.',

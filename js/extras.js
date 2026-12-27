@@ -4,7 +4,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, POWERS } from './lib.js';
 import { saveEntry } from './vitals.js';
-import { leaderProblem } from './rules.js';
+import { leaderProblem, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
 import { upload, removeImages } from './images.js';
 import { thumb } from './crop.js';
@@ -108,22 +108,53 @@ export function editEquipment(root, entry, entries, done) {
   });
 }
 
-export function editTransformation(root, entry, done) {
-  openDialog(root, `<form><h2>Transformação de ${esc(entry.name)}</h2>
-    <label>Título quando transformado<input name="titulo" maxlength="80" value="${esc(entry.sheet?.transf_titulo)}"></label>
-    <label>${entry.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-    ${ACTIONS}</form>`, async (el) => {
-    let sent;
+// As formas além da normal. A segunda fica nos campos antigos; da terceira em diante, em listas.
+export function editForms(root, entry, byId, canCount, done) {
+  const sheet = entry.sheet ?? {};
+  const extra = entry.form_images ?? [];
+  const titles = sheet.formas_titulos ?? [];
+  const standard = raceForms(entry, byId);
+  const forms = Array.from({ length: MAX_FORMS - 1 }, (_, i) => {
+    const path = i ? extra[i - 1] : entry.alt_image_path;
+    return `<fieldset data-form-fields="${i + 2}"><legend>Forma ${i + 2}</legend>
+      <label>Título<input name="titulo${i}" maxlength="80" value="${esc(i ? titles[i - 1] : sheet.transf_titulo)}"></label>
+      <label>${path ? 'Trocar a imagem' : 'Imagem'}<input name="image${i}" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label></fieldset>`;
+  }).join('');
+  const dialog = openDialog(root, `<form><h2>Formas de ${esc(entry.name)}</h2>
+    ${canCount ? `<label>Número de formas, contando a normal<input name="num" type="number" min="1" max="${MAX_FORMS}" placeholder="Da raça: ${standard}" value="${esc(sheet.num_formas)}"><small class="muted">Deixe vazio para seguir a raça.</small></label>`
+    : `<p>Número de formas: <strong>${formCount(entry, byId)}</strong> <small class="muted">Só o mestre ou adm muda.</small></p>`}
+    ${forms}${ACTIONS}</form>`, async (el) => {
+    const num = canCount ? el.elements.num.value.trim() : sheet.num_formas ?? '';
+    if (num && !(Number(num) >= 1 && Number(num) <= MAX_FORMS && Number.isInteger(Number(num)))) { toast(`O número de formas vai de 1 a ${MAX_FORMS}.`); return false; }
+    const sent = [];
+    const replaced = [];
+    const images = [entry.alt_image_path ?? null, ...Array.from({ length: MAX_FORMS - 2 }, (_, i) => extra[i] ?? null)];
     try {
-      const file = el.elements.image.files[0];
-      if (file) sent = await upload(entry.rpg_id, file);
-    } catch (err) { toast(err.message); return false; }
-    const sheet = clean({ ...entry.sheet, transf_titulo: el.elements.titulo.value.trim() });
-    if (!await saveEntry(entry, { sheet, ...(sent ? { alt_image_path: sent } : {}) })) { await removeImages([sent]); return false; }
-    if (sent) await removeImages([entry.alt_image_path]);
+      for (const [i, old] of images.entries()) {
+        const file = el.elements[`image${i}`].files[0];
+        if (!file) continue;
+        images[i] = await upload(entry.rpg_id, file);
+        sent.push(images[i]);
+        replaced.push(old);
+      }
+    } catch (err) { await removeImages(sent); toast(err.message); return false; }
+    const trim = (list) => list.slice(0, list.findLastIndex(Boolean) + 1);
+    const next = clean({ ...sheet, num_formas: num, transf_titulo: el.elements.titulo0.value.trim(),
+      formas_titulos: trim(images.slice(1).map((_, i) => el.elements[`titulo${i + 1}`].value.trim())) });
+    const others = trim(images.slice(1));
+    if (!await saveEntry(entry, { sheet: next, alt_image_path: images[0], form_images: others.length ? others : null })) { await removeImages(sent); return false; }
+    await removeImages(replaced);
     done();
     return true;
   });
+  // Só aparecem os quadros das formas que existem.
+  const form = dialog.querySelector('form');
+  const show = () => {
+    const count = canCount ? Number(form.elements.num.value) || standard : formCount(entry, byId);
+    form.querySelectorAll('[data-form-fields]').forEach((f) => { f.hidden = Number(f.dataset.formFields) > count; });
+  };
+  form.elements.num?.addEventListener('input', show);
+  show();
 }
 
 export function editAccess(root, entry, members, access, done) {

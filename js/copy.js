@@ -44,12 +44,19 @@ export async function run(source, target, { tabs, update, seesHidden }, getImage
   const put = async (table, row, old, values, paths) => {
     const images = {};
     for (const key of paths) images[key] = await image(row[key]);
-    const changes = { ...values, ...Object.fromEntries(Object.entries(images).filter(([, v]) => v)) };
+    // Formas extras: uma lista de imagens, mantendo a posição de cada uma.
+    let others;
+    if (row.form_images?.length) {
+      others = [];
+      for (const path of row.form_images) others.push(await image(path));
+    }
+    const sent = [...Object.values(images), ...(others ?? [])];
+    const changes = { ...values, ...Object.fromEntries(Object.entries(images).filter(([, v]) => v)), ...(others ? { form_images: others } : {}) };
     const query = old ? db.from(table).update(changes).eq('id', old.id)
       : db.from(table).insert({ ...changes, rpg_id: target, source_id: row.id, ...(table === 'entries' ? { kind: row.kind } : {}) });
     const { data, error } = await query.select('id');
-    if (error || !data.length) { await removeImages(Object.values(images)); failed.push(row.name); return; }
-    if (old) await removeImages(paths.filter((k) => images[k]).map((k) => old[k]));
+    if (error || !data.length) { await removeImages(sent); failed.push(row.name); return; }
+    if (old) await removeImages([...paths.filter((k) => images[k]).map((k) => old[k]), ...(others ? old.form_images ?? [] : [])]);
     map.set(row.id, data[0].id);
     written.push({ table, row, old });
     copied++;

@@ -234,3 +234,4 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .pin.up .pin-card { top: auto; bottom: .8rem; }
 .pin:hover .pin-card, .pin:focus-within .pin-card { display: block; }
 .alt-preview{display:block;max-width:120px;max-height:120px;margin-top:6px;border-radius:6px}
+.forms{margin:0 0 10px;flex-wrap:wrap}.forms button[aria-pressed=true]{border-width:2px;font-weight:700}

@@ -96,11 +96,15 @@ export function raceAbilities(id, byId, abilities, seen = new Set()) {
   return [...inherited, ...abilities.filter((a) => a.entry_id === id || chosen.has(a.id))];
 }
 
-// Transformador: vale a raça marcada ou a raça de onde ela é subdivisão.
-export function canTransform(entry, byId) {
-  return [entry.race_id, entry.sheet?.raca2_id].some((id) => {
+// Quantas formas alguém tem, contando a normal. O número posto na ficha vale mais que o da raça.
+export const MAX_FORMS = 10;
+export function raceForms(entry, byId) {
+  return Math.max(1, ...[entry.race_id, entry.sheet?.raca2_id].map((id) => {
     const race = byId[id];
     const parent = race?.sheet?.origem_tipo === 'subdivisao' ? byId[race.sheet.origem_id] : null;
-    return race?.sheet?.transforma === '1' || parent?.sheet?.transforma === '1';
-  });
+    const morph = [race, parent].find((r) => r?.sheet?.transforma === '1');
+    return morph ? Number(morph.sheet.formas) || 2 : 1;
+  }));
 }
+export const formCount = (entry, byId) => Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId), MAX_FORMS);
+export const canTransform = (entry, byId) => formCount(entry, byId) > 1;

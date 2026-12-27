@@ -2,10 +2,10 @@ import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ORIGIN_KINDS, POWERS, clanIds, clanType, affiliations, excerpt, summary } from './lib.js';
 import { fullName, paintNames } from './names.js';
-import { editLinks, equipment, editEquipment, editTransformation, editAccess, raceTree, chooseOrigin } from './extras.js';
+import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, canTransform } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, canTransform, formCount, MAX_FORMS } from './rules.js';
 import { openDialog } from './dialog.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
 import { upload, removeImages, urls } from './images.js';
@@ -22,7 +22,7 @@ let typeFilter = '';
 let originFilter = null;
 const kindFilter = {};
 const searches = {};
-const transformed = new Set(); // quem está sendo visto na forma transformada
+const shownForm = new Map(); // em que forma cada um está sendo visto (0 é a normal)
 
 const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
@@ -47,7 +47,7 @@ export async function content(ctx) {
   ]);
   // Ocultos que estão em alguma ficha: só o nome, sem link, foto ou texto.
   const stubs = (hidden ?? []).map((h) => ({ ...h, locked: true, sheet: {} }));
-  const url = await urls([...entries, ...abilities].flatMap((r) => [r.image_path, r.alt_image_path, r.map_path]));
+  const url = await urls([...entries, ...abilities].flatMap((r) => [r.image_path, r.alt_image_path, r.map_path, ...(r.form_images ?? [])]));
   const base = `#/rpg/${found.id}/${section}`;
   const targets = buildTargets(entries, abilities, found.id, url);
   const calendar = readCalendar(found.calendar);
@@ -117,10 +117,14 @@ export async function content(ctx) {
     else {
       const player = section === 'personagens';
       const editable = can.edit(entry);
-      const changes = person && canTransform(entry, byId);
-      const shifted = changes && transformed.has(entry.id);
-      const image = (shifted && url(entry.alt_image_path)) || url(entry.image_path);
-      const heading = (shifted && entry.sheet?.transf_titulo) || entry.sheet?.titulo;
+      const count = person ? formCount(entry, byId) : 1;
+      const form = Math.min(shownForm.get(entry.id) ?? 0, count - 1);
+      const formTitle = (i) => i === 1 ? entry.sheet?.transf_titulo : i > 1 ? entry.sheet?.formas_titulos?.[i - 2] : '';
+      const formImage = (i) => i === 1 ? entry.alt_image_path : i > 1 ? entry.form_images?.[i - 2] : null;
+      const image = url(formImage(form)) || url(entry.image_path);
+      const heading = formTitle(form) || entry.sheet?.titulo;
+      const forms = count > 1 ? `<div class="row filters forms" role="group" aria-label="Formas">${Array.from({ length: count }, (_, i) =>
+        `<button class="ghost" data-show-form="${i}" aria-pressed="${i === form}">${esc(i ? formTitle(i) || `Forma ${i + 1}` : 'Forma normal')}</button>`).join('')}</div>` : '';
       const art = image ? `<img src="${esc(image)}" alt="${esc(entry.name)}">` : thumb('', entry.name);
       const name = person ? fullName(entry, byId, url, href) : esc(entry.name);
       const clans = clanIds(entry).map((id) => byId[id]).filter(Boolean);
@@ -174,8 +178,7 @@ export async function content(ctx) {
       }
       const kin = ['racas', 'bestiario'].includes(section) ? raceTree(entry, entries, relations, url, href) : '';
       const top = [
-        changes ? `<button data-transform aria-pressed="${shifted}">${shifted ? 'Voltar à forma normal' : 'Ver transformação'}</button>` : '',
-        changes && editable ? '<button class="ghost" data-edit-transform>Editar transformação</button>' : '',
+        person && editable && (count > 1 || can.manager || section === 'npcs') ? '<button class="ghost" data-edit-forms>Formas</button>' : '',
         section === 'racas' ? raceButtons(entry) : '',
         ['racas', 'bestiario'].includes(section) && editable ? '<button class="ghost" data-creator>Criador / Criação</button>' : '',
         editable && player ? '<button data-sheet-edit>Editar ficha</button>' : '',
@@ -185,7 +188,7 @@ export async function content(ctx) {
         can.manager && editable ? '<button class="ghost" data-access>Dar acesso</button>' : '',
         can.remove(entry) ? '<button class="danger" data-delete>Apagar</button>' : '',
       ].join('');
-      html = `<div class="head"><a href="${base}">‹ ${label}</a><div class="row end">${top}</div></div>
+      html = `<div class="head"><a href="${base}">‹ ${label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${chapters}${events}${traits}</article>`
@@ -247,8 +250,8 @@ export async function content(ctx) {
       done: (id) => { location.hash = `${base}/${id}`; } }));
     click('[data-links]', () => editLinks(root, entry, entries, refresh));
     click('[data-equipment]', () => editEquipment(root, entry, entries, refresh));
-    click('[data-edit-transform]', () => editTransformation(root, entry, refresh));
-    click('[data-transform]', () => { if (!transformed.delete(entry.id)) transformed.add(entry.id); refresh(); });
+    click('[data-edit-forms]', () => editForms(root, entry, byId, can.manager || section === 'npcs', refresh));
+    click('[data-show-form]', (el) => { shownForm.set(entry.id, Number(el.dataset.showForm)); refresh(); });
     click('[data-access]', () => editAccess(root, entry, members, access, (promoted) => { if (promoted) location.hash = `#/rpg/${found.id}/personagens/${entry.id}`; else refresh(); }));
     click('[data-creator]', () => editFamily(root, entry, entries, relations, refresh));
     const box = root.querySelector('[data-search]');
@@ -267,9 +270,9 @@ export async function content(ctx) {
     click('[data-new]', () => editEntry(null));
     // Nova raça a partir desta: já começa com as mesmas regras de idade e sexo.
     click('[data-derive]', (el) => {
-      const { idade_max, imortal, sexos, transforma } = entry.sheet ?? {};
+      const { idade_max, imortal, sexos, transforma, formas } = entry.sheet ?? {};
       form(root, refresh, { table: 'entries', row: null, targets, title: el.dataset.derive === 'evolucao' ? `Evolução de ${entry.name}` : `Subdivisão de ${entry.name}`,
-        defaults: { rpg_id: found.id, kind: 'racas', sheet: { idade_max, imortal, sexos, transforma, origem_id: entry.id, origem_tipo: el.dataset.derive } },
+        defaults: { rpg_id: found.id, kind: 'racas', sheet: { idade_max, imortal, sexos, transforma, formas, origem_id: entry.id, origem_tipo: el.dataset.derive } },
         owner: can.seesHidden, askVisible: can.seesHidden, selects: [], races: entries.filter((e) => e.kind === 'racas'), done: (id) => { location.hash = `${base}/${id}`; } });
     });
     click('[data-visibility]', async (el) => {
@@ -298,7 +301,7 @@ export async function content(ctx) {
       if (!confirm(`Apagar "${entry.name}" e as habilidades dela?`)) return;
       const { data, error } = await db.from('entries').delete().eq('id', entry.id).select('id');
       if (error || !data.length) return toast('Não foi possível apagar.');
-      await removeImages([entry.image_path, entry.alt_image_path, entry.map_path, ...own.map((a) => a.image_path)]);
+      await removeImages([entry.image_path, entry.alt_image_path, entry.map_path, ...(entry.form_images ?? []), ...own.map((a) => a.image_path)]);
       location.hash = base;
     });
   }
@@ -312,7 +315,7 @@ function raceInfo(race) {
   const data = race.sheet ?? {};
   const age = data.imortal === '1' ? 'imortal por idade ∞' : data.idade_max ? `até ${esc(data.idade_max)} anos` : 'sem limite definido';
   const sexes = SEX_GROUPS.filter(([v]) => v.split(',').some((s) => (data.sexos ?? []).includes(s))).map((g) => g[1]).join(', ');
-  return `<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>`;
+  return `<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>${data.transforma === '1' ? `<p><strong><em>Formas:</em></strong> ${Number(data.formas) || 2}</p>` : ''}`;
 }
 // Uma raça não pode vir dela mesma nem de quem veio dela.
 const descends = (race, id, byId, seen = new Set()) => !!race && !seen.has(race.id) && seen.add(race.id)
@@ -327,7 +330,8 @@ const originFields = (data, races, selfId) => {
 };
 const raceFields = (data = {}, races = [], selfId) => `${originFields(data, races, selfId)}<fieldset><legend>Regras da raça</legend>
   <label>Idade máxima (em anos)<input name="idade_max" type="number" min="1" step="1" value="${esc(data.idade_max)}"></label>
-  <label class="check"><input type="checkbox" name="transforma" ${data.transforma === '1' ? 'checked' : ''}> Metamorfa ou transformadora (tem uma segunda forma)</label>
+  <label class="check"><input type="checkbox" name="transforma" ${data.transforma === '1' ? 'checked' : ''}> Metamorfa ou transformadora (tem outras formas)</label>
+  <label>Número de formas, contando a normal<input name="formas" type="number" min="2" max="${MAX_FORMS}" step="1" value="${esc(data.formas)}" placeholder="2"></label>
   <label class="check"><input type="checkbox" name="imortal" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
@@ -433,7 +437,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       const from = el.elements.origem_id.value;
       if (kind && !from) return toast('Escolha de qual raça esta vem.');
       values.sheet = { ...(row?.sheet ?? defaults.sheet), origem_tipo: kind, origem_id: kind ? from : '', como_evoluir: kind === 'evolucao' ? el.elements.como_evoluir.value.trim() : '',
-        transforma: el.elements.transforma.checked ? '1' : '', idade_max: el.elements.idade_max.value, imortal: el.elements.imortal.checked ? '1' : '',
+        transforma: el.elements.transforma.checked ? '1' : '', formas: el.elements.formas.value, idade_max: el.elements.idade_max.value, imortal: el.elements.imortal.checked ? '1' : '',
         sexos: [...el.querySelectorAll('[name=sexos]:checked')].flatMap((c) => c.value.split(',')) };
     }
     if (table === 'entries' && defaults.kind === 'localizacao') values.sheet = { ...(row?.sheet ?? {}), dentro_id: el.elements.dentro_id.value };
