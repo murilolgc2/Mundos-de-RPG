@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.25.0', date: '2026-12-27', title: 'Imagens como pintura na página', changes: [
+    'Imagem deitada ocupa o alto da página, com o texto em duas colunas embaixo.',
+    'No computador, a imagem encosta na borda do papel e se desfaz como tinta nos lados voltados para o texto.',
+  ] },
   { version: '0.24.0', date: '2026-12-27', title: 'Nova organização das habilidades', changes: [
     'As abas de poderes viraram Habilidades aprendidas, Habilidade Genética, Bênçãos e Maldições.',
     'Aprendidas: mágicas (runa de elementos, com feitiços e magias livres), físicas (artes marciais, com técnicas e estilos) e de profissão.',

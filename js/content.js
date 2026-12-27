@@ -224,6 +224,12 @@ export async function content(ctx) {
   }
 
   function bind(root, refresh) {
+    // Imagem deitada vira faixa no alto da página.
+    root.querySelectorAll('.book>figure img').forEach((img) => {
+      const shape = () => img.closest('.book').classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
+      img.addEventListener('load', shape);
+      if (img.complete) shape();
+    });
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
