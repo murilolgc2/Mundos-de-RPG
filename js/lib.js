@@ -56,6 +56,15 @@ export const excerpt = (text) => {
   }
   return stanza.join('\n');
 };
+// Texto longo termina numa vírgula ou num ponto; na vírgula, seguem as reticências.
+export function summary(text, max = 180) {
+  const full = String(text ?? '').trim();
+  if (full.length <= max) return full;
+  const stops = [...full.matchAll(/[.,](?=\s|$)/g)].map((m) => m.index);
+  const at = stops.filter((i) => i < max).pop() ?? stops[0];
+  if (at === undefined || at >= max * 2) return `${full.slice(0, max).replace(/\s+\S*$/, '')}....`;
+  return full[at] === '.' ? full.slice(0, at + 1) : `${full.slice(0, at)}....`;
+}
 export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefato', 'Artefato'], ['item', 'Item']];
 export const itemType = (entry) => entry.item_type || 'arma';
 export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
@@ -86,7 +95,7 @@ export function sheetCards(entry, byId) {
     const typed = !(key in links) || (key === 'afil' && !data.afil_id);
     let name = typed ? get(`${key}_nome`) : link?.name ?? '';
     const role = key === 'afil' && !typed && get('afil_cargo');
-    const text = role ? `Cargo: ${role}` : excerpt(typed ? get(`${key}_${second}`) : link?.description);
+    const text = role ? `Cargo: ${role}` : summary(excerpt(typed ? get(`${key}_${second}`) : link?.description));
     // Sub-raça: o quadro leva o nome da raça principal, com a sub-raça como subtítulo.
     let sub;
     const parent = key.startsWith('raca') && link?.sheet?.origem_tipo === 'subdivisao' && byId[link.sheet.origem_id];
@@ -95,9 +104,9 @@ export function sheetCards(entry, byId) {
   });
   const after = (key, more) => { if (more.length) cards.splice(cards.findIndex((c) => c.key === key) + 1, 0, ...more); };
   after('cla', clanIds(entry).filter((id) => id !== entry.clan_id && byId[id]).map((id) => byId[id])
-    .map((link) => ({ key: 'cla', label: clanLabel(link), side: 'R', name: link.name, text: excerpt(link.description), link })));
+    .map((link) => ({ key: 'cla', label: clanLabel(link), side: 'R', name: link.name, text: summary(excerpt(link.description)), link })));
   after('afil', affiliations(entry).filter((a) => a.id !== data.afil_id && byId[a.id])
-    .map((a) => ({ key: 'afil', label: 'Afiliação', side: 'L', name: byId[a.id].name, text: a.cargo ? `Cargo: ${a.cargo}` : excerpt(byId[a.id].description), link: byId[a.id] })));
+    .map((a) => ({ key: 'afil', label: 'Afiliação', side: 'L', name: byId[a.id].name, text: a.cargo ? `Cargo: ${a.cargo}` : summary(excerpt(byId[a.id].description)), link: byId[a.id] })));
   return cards.filter((c) => c.name || c.text);
 }
 
@@ -128,6 +137,15 @@ const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['arm
   ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização'], ['dadivas', 'Dádiva ou maldição']];
 // Categoria que uma habilidade pode receber, além da origem.
 export const ABILITY_CATEGORIES = [['magia', 'Magia'], ['artes-marciais', 'Arte marcial'], ['combate-armado', 'Combate armado'], ['dadivas', 'Dádiva ou maldição']];
+// Só estas fichas podem ser origem de uma habilidade.
+export const ORIGIN_KINDS = ['racas', 'artes-marciais', 'clas', 'personagens', 'npcs', 'armas', 'combate-armado', 'dadivas', 'magia'];
+// Fichas de poder: a principal e, quando houver, as partes dela. O que nasce nelas ganha a categoria sozinho.
+export const POWERS = {
+  magia: { top: 'Magia maior', sub: 'Sub-magia', subs: 'Sub-magias', one: 'magia' },
+  'artes-marciais': { top: 'Estilo maior', sub: 'Subdivisão', subs: 'Subdivisões', one: 'arte marcial' },
+  'combate-armado': { top: 'Gênero de arma', one: 'combate armado' },
+  dadivas: { top: 'Dádiva ou maldição superior', sub: 'Dádiva ou maldição', subs: 'Dádivas e maldições dela', one: 'dádiva ou maldição' },
+};
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
   return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';

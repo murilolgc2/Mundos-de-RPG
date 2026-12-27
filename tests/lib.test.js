@@ -51,7 +51,7 @@ test('habilidades agrupadas pela origem, raça primeiro', () => {
 test('a descrição na ficha para na primeira estrofe', () => {
   const [card] = sheetCards({ sheet: { prof_nome: 'P', prof_desc: '## Título\nLinha um\nLinha **dois**\n\nOutra estrofe' } }, {});
   assert.equal(card.text, 'Linha um\nLinha dois');
-  const long = 'a'.repeat(400);
+  const long = 'a'.repeat(100);
   assert.equal(sheetCards({ race_id: 'r' }, { r: { id: 'r', name: 'R', description: `${long}\n  \nfim` } })[0].text, long);
 });
 test('equipamentos: duas armaduras e dois artefatos; a origem diz o tipo', () => {

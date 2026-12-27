@@ -1,6 +1,8 @@
 // Lê a exportação do Kanka e separa o que tem lugar no site do que fica de fora. Sem tela e sem banco.
 
 // Pasta da exportação → aba do site. O resto é listado como deixado de fora.
+import { ORIGIN_KINDS } from './lib.js';
+
 export const KINDS = { characters: 'npcs', families: 'clas', organisations: 'afiliacoes', races: 'racas', creatures: 'bestiario', items: 'armas', journals: 'historias', abilities: 'habilidades', events: 'eventos', quests: 'missoes', locations: 'localizacao', maps: 'mapas', timelines: 'linhas' };
 const OTHERS = { notes: 'Notas', calendars: 'Calendários', tags: 'Etiquetas', 
   conversations: 'Conversas', dice_rolls: 'Rolagens de dados', attribute_templates: 'Modelos de atributos', bookmarks: 'Atalhos', whiteboards: 'Quadros brancos' };
@@ -275,9 +277,11 @@ export function plan(files, { characters = 'npcs', loose = '' } = {}) {
   }
   // Uma habilidade de um só dono fica nele; a de vários é marcada na ficha de cada personagem.
   for (const [ability, list] of owners) {
-    if (list.length === 1) ability.links.owner = list[0].key;
+    const source = list.length === 1 && ORIGIN_KINDS.includes(list[0].kind);
+    if (source) ability.links.owner = list[0].key;
     else for (const person of list) {
-      if (person.kind === 'personagens') (person.links.abilities ??= []).push(ability.key);
+      // Criatura, afiliação e outros não são origem: a habilidade fica marcada na ficha deles.
+      if (person.kind === 'personagens' || !ORIGIN_KINDS.includes(person.kind)) (person.links.abilities ??= []).push(ability.key);
       else skip('Habilidades repetidas em fichas que não são de personagem');
     }
   }

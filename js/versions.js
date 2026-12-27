@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.19.0', date: '2026-12-27', title: 'Magias, estilos, armas, dádivas e elementos', changes: [
+    'A origem de uma habilidade só pode ser raça, clã ou família, personagem, NPC, equipamento, magia, arte marcial, combate armado ou dádiva/maldição.',
+    'Magia maior com sub-magias, estilo maior com subdivisões, gênero de arma e dádiva superior: o que nasce neles ganha a categoria sozinho.',
+    'Personagens e NPCs podem ter elementos (uma magia maior ou sub-magia).',
+    'Resumos longos na ficha terminam numa vírgula ou num ponto.',
+  ] },
   { version: '0.18.0', date: '2026-12-27', title: 'Eventos na linha do tempo', changes: [
     'Eventos têm data (ou antes/depois de outro acontecimento) e aparecem na linha do tempo.',
     'Na importação do Kanka, todas as linhas do tempo são juntadas numa só, respeitando o que é antes e depois.',
