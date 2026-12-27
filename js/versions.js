@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.23.0', date: '2026-12-27', title: 'Parentesco em cadeia e criações na árvore', changes: [
+    'Avós e tios marcados à mão agora se somam aos pais cadastrados: o parentesco continua sozinho.',
+    'Na árvore de uma criação aparece só o criador; na do criador, as criações aparecem no ponto de vista dele.',
+  ] },
   { version: '0.22.0', date: '2026-12-27', title: 'Avós na árvore', changes: [
     'Dá para marcar avô e avó, bisavô e bisavó, tataravô e tataravó, mesmo sem os pais cadastrados.',
   ] },

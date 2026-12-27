@@ -54,3 +54,24 @@ test('avós, bisavós e tataravós marcados à mão, nos dois sentidos e nas ger
   assert.equal(kinship(rows, 'd', 'eu'), 'Tataraneto(a)');
   assert.deepEqual(generations(rows, ['eu']).map((l) => [...l].sort()), [['d'], ['c'], ['a', 'b'], ['joao'], ['eu']]);
 });
+test('avô ou bisavô marcado se encadeia com os pais cadastrados', () => {
+  // Arthur é filho de Olaf e avô (marcado) de Elizabeth, que é mãe de Zankun.
+  const rows = [r('arthur', 'pai', 'olaf'), r('eliz', 'avo', 'arthur'), r('zankun', 'mae', 'eliz')];
+  assert.equal(kinship(rows, 'eliz', 'olaf'), 'Bisavô');
+  assert.equal(kinship(rows, 'zankun', 'arthur'), 'Bisavô');
+  assert.equal(kinship(rows, 'zankun', 'olaf'), 'Tataravô');
+  assert.equal(kinship(rows, 'olaf', 'zankun'), 'Tataraneto(a)');
+});
+test('o avô marcado vale para o irmão marcado, e o tio marcado vira tio-avô do filho', () => {
+  const rows = [r('eu', 'avo', 'v'), r('eu', 'irma', 'mana'), r('eu', 'tio', 't'), r('filho', 'pai', 'eu')];
+  assert.equal(kinship(rows, 'mana', 'v'), 'Avô');
+  assert.equal(kinship(rows, 'filho', 't'), 'Tio-avô');
+});
+test('criação: só o criador aparece, e as criações só no ponto de vista do criador', () => {
+  const rows = [r('cria', 'criador', 'deus'), r('deus', 'irmao', 'outro'), r('deus', 'criacao', 'segunda'), r('cria', 'filho', 'neto')];
+  const ids = (members, focus) => generations(rows, members, {}, focus).flat().sort();
+  assert.deepEqual(ids(['cria'], 'cria'), ['cria', 'deus', 'neto']);
+  assert.deepEqual(ids(['cria'], 'deus'), ['cria', 'deus', 'neto', 'segunda']);
+  assert.deepEqual(ids(['deus'], 'deus'), ['cria', 'deus', 'outro', 'segunda']);
+  assert.deepEqual(ids(['deus'], 'outro'), ['deus', 'outro']);
+});

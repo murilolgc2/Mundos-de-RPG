@@ -34,7 +34,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     const focus = current();
     const head = `<div class="head"><h2>Árvore genealógica</h2>${editable ? '<button data-family>Editar parentes</button>' : ''}</div>`;
     if (!focus) return `<section class="paper genealogy">${head}<p>Ninguém nesta família ainda. Escolha este clã ou família na ficha de um personagem ou NPC.</p></section>`;
-    const levels = generations(known, members, Object.fromEntries(entries.map((e) => [e.id, e.sheet?.idade])));
+    const levels = generations(known, members, Object.fromEntries(entries.map((e) => [e.id, e.sheet?.idade])), focus);
     const ids = levels.flat();
     if (ids.length < 2) return `<section class="paper genealogy">${head}<p>Nenhum parente cadastrado ainda.</p></section>`;
     const relatives = ids.map((id) => [id, kinship(known, focus, id, sexes)]).filter(([, label]) => label).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1]));
@@ -79,7 +79,7 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
       return ps.map((p) => `<path d="M${p.x} ${p.bottom}V${join}H${mid}"/>`).join('')
         + `<path d="M${mid} ${join}V${bar}M${Math.min(...reachX)} ${bar}H${Math.max(...reachX)}"/>`
         + kids.map((k) => `<path ${k.adopted ? 'stroke-dasharray="7 5"' : ''} d="M${k.x} ${bar}V${k.top}"/>`).join('');
-    }).concat(creationEdges(known).map((e) => {
+    }).concat(creationEdges(known).filter((e) => [e.parent, e.child].includes(current())).map((e) => {
       const a = box(e.parent); const b = box(e.child);
       return a && b ? `<path class="creation" d="M${a.x} ${a.bottom}C${a.x} ${a.bottom + 24} ${b.x} ${b.top - 24} ${b.x} ${b.top}"/>` : '';
     }), known.filter((r) => ELDER.includes(r.role)).map((r) => {

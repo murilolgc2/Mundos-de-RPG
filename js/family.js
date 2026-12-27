@@ -6,9 +6,28 @@ export const CREATION = ['criador', 'criacao'];
 // Criador → criação. Não é laço de sangue: não entra no parentesco de família nem na sucessão.
 export const creationEdges = (rows) => rows.flatMap((r) => r.role === 'criador' ? [{ parent: r.relative_id, child: r.person_id }]
   : r.role === 'criacao' ? [{ parent: r.person_id, child: r.relative_id }] : []);
-// Irmãos marcados à mão contam como filhos de um pai em comum desconhecido.
-export const bloodEdges = (rows) => [...parentEdges(rows), ...rows.filter((r) => SIBLING.includes(r.role))
-  .flatMap((r) => [r.person_id, r.relative_id].map((child) => ({ parent: `~${r.id ?? r.person_id + r.relative_id}`, child, adopted: false })))];
+// Irmãos marcados à mão contam como filhos de um pai em comum desconhecido. Avós e tios marcados viram
+// uma corrente de pais desconhecidos, para o parentesco continuar sozinho a partir deles.
+export const bloodEdges = (rows) => {
+  const siblings = rows.filter((r) => SIBLING.includes(r.role));
+  const guessed = rows.filter((r) => ELDERS[r.role]).flatMap((r) => {
+    const key = `~${r.id ?? `${r.person_id}${r.role}${r.relative_id}`}`;
+    const gap = ELDERS[r.role];
+    const uncle = gap === 1;
+    // Para o tio, a corrente sobe duas gerações até os pais que ele divide com o pai desconhecido.
+    const steps = uncle ? 2 : gap;
+    const chain = Array.from({ length: steps - 1 }, (_, i) => `${key}.${i}`);
+    const top = uncle ? `${key}.avo` : r.relative_id;
+    const path = [...chain, top];
+    const mine = [r.person_id, ...siblings.filter((s) => s.person_id === r.person_id || s.relative_id === r.person_id)
+      .map((s) => (s.person_id === r.person_id ? s.relative_id : s.person_id))];
+    return [...mine.map((child) => ({ parent: path[0], child })),
+      ...path.slice(1).map((parent, i) => ({ parent, child: path[i] })),
+      ...(uncle ? [{ parent: top, child: r.relative_id }] : [])].map((e) => ({ ...e, adopted: false }));
+  });
+  return [...parentEdges(rows), ...siblings.flatMap((r) => [r.person_id, r.relative_id]
+    .map((child) => ({ parent: `~${r.id ?? r.person_id + r.relative_id}`, child, adopted: false }))), ...guessed];
+};
 export const COUPLE = ['esposo', 'esposa', 'ex_esposo', 'ex_esposa', 'amante'];
 const PARTNER = { esposo: ['Esposo', 'Esposa', 'Cônjuge'], ex: ['Ex-esposo', 'Ex-esposa', 'Ex-cônjuge'], amante: ['Amante', 'Amante', 'Amante'] };
 const between = (r, a, b) => (r.person_id === a && r.relative_id === b) || (r.person_id === b && r.relative_id === a);
@@ -72,14 +91,6 @@ function bloodKin(rows, id, other, sexes) {
     if (a && (!best || a.d + b.d < best.m + best.n)) best = { m: a.d, n: b.d, adopted: a.adopted || b.adopted };
   }
   if (!best) {
-    // Tios e avós marcados à mão, sem os pais cadastrados.
-    const elder = rows.find((r) => ELDER.includes(r.role) && between(r, id, other));
-    if (elder) {
-      const gap = ELDERS[elder.role];
-      const uncle = gap === 1;
-      if (elder.relative_id === other) return (uncle ? UNCLES[0] : DIRECT_UP[gap - 1])[ELDER_F.includes(elder.role) ? 1 : 0];
-      return (uncle ? NEPHEWS[0] : DIRECT_DOWN[gap - 1])[g];
-    }
     const row = rows.find((r) => COUSIN.includes(r.role) && ((r.person_id === id && r.relative_id === other) || (r.person_id === other && r.relative_id === id)));
     return row ? `${['Primo', 'Prima', 'Primo(a)'][g]} de ${row.degree}º grau` : null;
   }
@@ -102,13 +113,18 @@ function bloodKin(rows, id, other, sexes) {
 
 // Linhas da árvore, da geração mais antiga para a mais nova. Casais (e pais do mesmo filho) andam juntos,
 // e irmãos ficam lado a lado, do mais velho para o mais novo.
-export function generations(rows, members, ages = {}) {
+export function generations(all, members, ages = {}, focus = members[0]) {
+  // A criação não arrasta a família de ninguém: só as ligações de quem está em foco aparecem.
+  const made = (r) => CREATION.includes(r.role);
+  const rows = all.filter((r) => !made(r) || r.person_id === focus || r.relative_id === focus);
   const edges = [...parentEdges(rows), ...creationEdges(rows)];
   const ids = new Set(members);
-  for (const id of ids) for (const r of rows) {
+  for (const id of ids) for (const r of rows.filter((x) => !made(x))) {
     if (r.person_id === id) ids.add(r.relative_id);
     if (r.relative_id === id) ids.add(r.person_id);
   }
+  if (focus) ids.add(focus);
+  for (const r of rows.filter(made)) { ids.add(r.person_id); ids.add(r.relative_id); }
   const inside = edges.filter((e) => ids.has(e.parent) && ids.has(e.child));
   const links = new Map([...ids].map((id) => [id, new Set()]));
   const join = (a, b) => { if (a !== b && links.has(a) && links.has(b)) { links.get(a).add(b); links.get(b).add(a); } };
