@@ -2,7 +2,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
-import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, holds, POWERS } from './lib.js';
+import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS } from './lib.js';
 import { saveEntry } from './vitals.js';
 import { leaderProblem, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
@@ -23,8 +23,8 @@ export function editLinks(root, entry, entries, abilities, done) {
   const joined = affiliations(entry);
   const unseenClans = mine.filter((id) => !byId[id]);
   const unseenAfils = joined.filter((a) => !byId[a.id]);
-  // Um elemento é um elemento cadastrado ou uma magia livre que tem magias dentro.
-  const inner = abilities.filter((a) => a.category === 'magia' && holds(a) && abilities.some((c) => c.parent_id === a.id));
+  // Um elemento é um elemento cadastrado ou uma magia livre marcada como elemento.
+  const inner = abilities.filter((a) => a.element);
   const magics = [...entries.filter((e) => e.kind === 'magia'), ...inner];
   const elements = entry.sheet?.elementos ?? [];
   const unseenElements = elements.filter((id) => !magics.some((m) => m.id === id));

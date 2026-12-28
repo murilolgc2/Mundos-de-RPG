@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.27.0', date: '2026-12-28', title: 'Runa em forma de sistema solar', changes: [
+    'A runa mostra os elementos como planetas em órbita, com ícone ou imagem, e o que está dentro deles como luas.',
+    'Dá para criar elementos dentro de elementos (botão “+ Subelemento”).',
+    'Uma magia livre pode ser marcada como elemento.',
+  ] },
   { version: '0.26.0', date: '2026-12-27', title: 'Vários pets e NPC híbrido', changes: [
     'Personagens e NPCs podem ter mais de um pet.',
     'NPC pode ser híbrido: a segunda raça é escolhida ao criar ou editar.',

@@ -158,12 +158,34 @@ export const holds = (a) => a.tag === 'livre' || a.tag === 'estilo';
 export const ORIGIN_KINDS = ['racas', 'magia', 'artes-marciais', 'profissoes', 'dadivas', 'maldicoes', 'clas', 'personagens', 'npcs', 'armas'];
 // Fichas de poder. O que nasce nelas ganha a categoria sozinho; bênçãos e maldições têm uma superior.
 export const POWERS = {
-  magia: { top: 'Elemento', one: 'magia' },
+  magia: { top: 'Elemento', sub: 'Subelemento', subs: 'Elementos dentro dele', one: 'magia' },
   'artes-marciais': { top: 'Arte marcial', one: 'habilidade' },
   profissoes: { top: 'Profissão', one: 'habilidade' },
   dadivas: { top: 'Bênção superior', sub: 'Bênção', subs: 'Bênçãos dela', one: 'bênção' },
   maldicoes: { top: 'Maldição superior', sub: 'Maldição', subs: 'Maldições dela', one: 'maldição' },
 };
+// Elementos na runa: os cadastrados (um pode estar dentro de outro) e as magias marcadas como elemento.
+export function elementTree(entries, abilities) {
+  const elements = entries.filter((e) => e.kind === 'magia');
+  const ids = new Set(elements.map((e) => e.id));
+  const byId = Object.fromEntries(abilities.map((a) => [a.id, a]));
+  // A magia-elemento gira em volta da magia-elemento acima dela; sem nenhuma, em volta do elemento.
+  const above = (a) => {
+    const seen = new Set();
+    for (let p = byId[a.parent_id]; p && !seen.has(p.id); p = byId[p.parent_id]) {
+      if (p.element) return p.id;
+      seen.add(p.id);
+    }
+    return a.entry_id;
+  };
+  const nodes = [
+    ...elements.map((e) => ({ id: e.id, name: e.name, entry: e, row: e, up: ids.has(e.sheet?.origem_id) ? e.sheet.origem_id : null })),
+    ...abilities.filter((a) => a.element).map((a) => ({ id: a.id, name: a.name, block: a.entry_id, row: a, up: above(a) })),
+  ];
+  const seen = new Set();
+  const build = (node) => { seen.add(node.id); return { ...node, moons: nodes.filter((n) => n.up === node.id && !seen.has(n.id)).map(build) }; };
+  return nodes.filter((n) => !n.up).map(build);
+}
 // Cada habilidade logo abaixo daquela em que está, com a profundidade.
 export function abilityTree(list) {
   const ids = new Set(list.map((a) => a.id));

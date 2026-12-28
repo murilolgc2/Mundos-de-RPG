@@ -32,7 +32,7 @@ const abilityList = (list, url, canEdit, targets, names = {}, note = () => '') =
   ? `<li><div class="thumb"><span class="initial unknown">?</span></div><div><strong class="locked" data-locked tabindex="0">${esc(a.name)}</strong></div></li>`
   : `<li style="margin-left:${Math.min(a.depth, 4) * 22}px">
   <div class="thumb">${thumb(url(a.image_path), a.name, a.crop)}</div>
-  <div><strong>${esc(a.name)}</strong> <span class="tag ${slug(a.type)}">${a.type}</span>${tagName(a) ? ` <span class="tag">${tagName(a)}</span>` : ''}${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${names[a.parent_id] ? ` <span class="tag">de ${esc(names[a.parent_id])}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
+  <div><strong>${esc(a.name)}</strong> <span class="tag ${slug(a.type)}">${a.type}</span>${tagName(a) ? ` <span class="tag">${tagName(a)}</span>` : ''}${a.element ? ' <span class="tag">Elemento</span>' : ''}${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${names[a.parent_id] ? ` <span class="tag">de ${esc(names[a.parent_id])}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
   <p>${linkify(esc(a.description), targets)}</p>${note(a)}</div>
   ${canEdit(a) ? `<div class="row">${holds(a) ? `<button class="ghost" data-child="${a.id}">+ Dentro</button>` : ''}<button class="ghost" data-ability="${a.id}">Editar</button></div>` : ''}</li>`).join('')}</ul>`
   : '<p class="muted">Nenhuma habilidade ainda.</p>';
@@ -163,9 +163,10 @@ export async function content(ctx) {
       const bag = section === 'npcs' ? String(entry.sheet?.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean) : [];
       const kit = gear.length || bag.length ? `<h2>Equipamentos</h2><ul>${gear.map((g) => `<li>${link(g)} <small>${originLabel('armas', g)}</small></li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
       const upper = power && byId[entry.sheet?.origem_id];
-      const parts = power?.sub && !entry.sheet?.origem_id ? entries.filter((e) => e.kind === section && e.sheet?.origem_id === entry.id) : [];
+      const deep = section === 'magia';
+      const parts = power?.sub && (deep || !entry.sheet?.origem_id) ? entries.filter((e) => e.kind === section && e.sheet?.origem_id === entry.id) : [];
       const family = !power ? '' : `<p><strong><em>${entry.sheet?.origem_id ? `${power.sub} de` : power.top}</em></strong>${upper ? `: ${link(upper)}` : ''}</p>
-        ${power.sub && !entry.sheet?.origem_id ? `<div class="head"><h2>${power.subs}</h2>${can.create(section) ? `<button class="ghost" data-part>+ ${power.sub}</button>` : ''}</div>${parts.length ? `<ul>${parts.map((p) => `<li>${link(p)}</li>`).join('')}</ul>` : '<p class="muted">Nada ainda.</p>'}` : ''}`;
+        ${power.sub && (deep || !entry.sheet?.origem_id) ? `<div class="head"><h2>${power.subs}</h2>${can.create(section) ? `<button class="ghost" data-part>+ ${power.sub}</button>` : ''}</div>${parts.length ? `<ul>${parts.map((p) => `<li>${link(p)}</li>`).join('')}</ul>` : '<p class="muted">Nada ainda.</p>'}` : ''}`;
       const belongs = section === 'racas' ? entries.filter((e) => e.race_id === entry.id || e.sheet?.raca2_id === entry.id)
         : section === 'clas' ? entries.filter((e) => clanIds(e).includes(entry.id)) : [];
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${belongs.length ? `<p>${belongs.map((m) => `${link(m)}${titles[m.id] ? ` (${titles[m.id]})` : ''}`).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
@@ -268,6 +269,7 @@ export async function content(ctx) {
           ['tag', 'Etiqueta', [['', 'Nenhuma'], ...TAGS.map(([v, t]) => [v, t])]], ['parent_id', 'Dentro de', [['', 'Direto na origem'], ...parents.map((a) => [a.id, a.name])]]],
         links: { list: linkable, checked: new Set(linkable.filter((e) => row && (e.sheet?.habilidades ?? []).includes(row.id)).map((e) => e.id)) },
         arrange: (el) => {
+          el.elements.tag.closest('label').insertAdjacentHTML('afterend', `<label class="check" data-element><input type="checkbox" name="element" ${row?.element ?? preset.element ? 'checked' : ''}> Também é um elemento (vira uma lua na runa e pode ter magias dentro)</label>`);
           const paint = () => {
             const origin = entries.find((e) => e.id === el.elements.entry_id.value);
             const forced = origin && POWERS[origin.kind] ? origin.kind : '';
@@ -279,6 +281,7 @@ export async function content(ctx) {
             const tagged = ['magia', 'artes-marciais', 'profissoes'].includes(kind);
             el.elements.tag.closest('label').hidden = !tagged;
             if (!tagged || el.elements.tag.selectedOptions[0]?.disabled) el.elements.tag.value = '';
+            el.querySelector('[data-element]').hidden = !(tagged && el.elements.tag.value === 'livre');
             for (const o of el.elements.parent_id.options) {
               const parent = abilities.find((a) => a.id === o.value);
               o.hidden = o.disabled = !!parent && (parent.entry_id ?? '') !== el.elements.entry_id.value;
@@ -290,9 +293,13 @@ export async function content(ctx) {
           };
           el.elements.entry_id.addEventListener('change', paint);
           el.elements.category.addEventListener('change', paint);
+          el.elements.tag.addEventListener('change', paint);
           paint();
         },
-        check: (values, el) => !row && !values.entry_id && values.category !== 'genetica' ? 'Escolha a origem da habilidade (só a genética dispensa).' : '',
+        check: (values, el) => {
+          values.element = el.elements.tag.value === 'livre' && el.elements.element.checked;
+          return !row && !values.entry_id && values.category !== 'genetica' ? 'Escolha a origem da habilidade (só a genética dispensa).' : '';
+        },
         saved: async (id, el) => {
           if (el.elements.category.value !== 'genetica') return;
           const chosen = new Set([...el.querySelectorAll('[name=link]:checked')].map((c) => c.value));
@@ -360,6 +367,13 @@ export async function content(ctx) {
     click('[data-edit]', () => editEntry(entry));
     click('[data-new-ability]', (el) => editAbility(null, { ...(el.dataset.newAbility ? { category: el.dataset.newAbility } : {}), ...(el.dataset.origin ? { entry_id: el.dataset.origin, category: entries.find((e) => e.id === el.dataset.origin).kind } : {}) }));
     click('[data-child]', (el) => { const parent = abilities.find((a) => a.id === el.dataset.child); editAbility(null, { entry_id: parent.entry_id, category: parent.category, parent_id: parent.id, tag: parent.tag === 'livre' ? 'feitico' : 'tecnica' }); });
+    click('[data-new-sub]', (el) => form(root, refresh, { table: 'entries', row: null, targets, title: `Novo elemento dentro de ${byId[el.dataset.newSub].name}`,
+      defaults: { rpg_id: found.id, kind: 'magia', sheet: { origem_id: el.dataset.newSub, origem_tipo: 'subdivisao' } }, owner: can.seesHidden, selects: [], done: refresh }));
+    root.querySelectorAll('[data-jump]').forEach((el) => {
+      const jump = () => root.querySelector(`[data-block="${el.dataset.jump}"]`)?.scrollIntoView({ behavior: 'smooth' });
+      el.onclick = jump;
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(); } };
+    });
     click('[data-branch]', (el) => { branch = el.dataset.branch; refresh(); });
     click('[data-new-power]', (el) => form(root, refresh, { table: 'entries', row: null, targets, title: `Novo: ${findSection(el.dataset.newPower)[1]}`,
       defaults: { rpg_id: found.id, kind: el.dataset.newPower }, owner: can.seesHidden, selects: [], done: (id) => { location.hash = `#/rpg/${found.id}/${el.dataset.newPower}/${id}`; } }));
@@ -408,9 +422,12 @@ const raceFields = (data = {}, races = [], selfId) => `${originFields(data, race
 
 // Quem já tem partes não pode virar parte de outra.
 const powerField = (row, list, power) => {
-  if (row && list.some((e) => e.sheet?.origem_id === row.id)) return '';
+  // Elementos ficam um dentro do outro sem limite; nas demais, só há um nível.
+  const deep = power.sub === 'Subelemento';
+  if (!deep && row && list.some((e) => e.sheet?.origem_id === row.id)) return '';
   const current = row?.sheet?.origem_id;
-  const tops = list.filter((e) => e.id !== row?.id && !e.sheet?.origem_id);
+  const below = (e, seen = new Set()) => !!e && !seen.has(e.id) && seen.add(e.id) && (e.id === row?.id || below(list.find((p) => p.id === e.sheet?.origem_id), seen));
+  const tops = list.filter((e) => (row ? !below(e) : true) && (deep || !e.sheet?.origem_id));
   const lost = current && !tops.some((e) => e.id === current) ? `<option value="${current}" selected>Ficha oculta</option>` : '';
   return `<label>Faz parte de<select name="parte_de"><option value="">Nenhuma: é ${power.top.toLowerCase()}</option>${tops.map((e) => `<option value="${e.id}" ${e.id === current ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}${lost}</select></label>`;
 };

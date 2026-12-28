@@ -44,3 +44,12 @@ test('uma pessoa pode ter vários pets, cada um com o seu quadro', async () => {
   assert.deepEqual(petIds(entry), ['a', 'b']);
   assert.deepEqual(sheetCards(entry, byId).filter((c) => c.key === 'pet').map((c) => c.name), ['Lobo', 'Corvo']);
 });
+
+test('a runa monta elementos, subelementos e magias que também são elementos', async () => {
+  const { elementTree } = await import('../js/lib.js');
+  const entries = [{ id: 'f', kind: 'magia', name: 'Fogo' }, { id: 'l', kind: 'magia', name: 'Lava', sheet: { origem_id: 'f' } }, { id: 'x', kind: 'magia', name: 'Solto', sheet: { origem_id: 'sumiu' } }];
+  const abilities = [{ id: 'c', entry_id: 'f', name: 'Chama', element: true }, { id: 'm', entry_id: 'f', parent_id: 'c', name: 'Brasa' },
+    { id: 'n', entry_id: 'f', parent_id: 'm', name: 'Cinza', element: true }, { id: 'o', entry_id: 'l', name: 'Obsidiana', element: true }];
+  const shape = (nodes) => nodes.map((n) => [n.name, shape(n.moons)]);
+  assert.deepEqual(shape(elementTree(entries, abilities)), [['Fogo', [['Lava', [['Obsidiana', []]]], ['Chama', [['Cinza', []]]]]], ['Solto', []]]);
+});

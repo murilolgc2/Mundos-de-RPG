@@ -235,7 +235,9 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .pin:hover .pin-card, .pin:focus-within .pin-card { display: block; }
 .alt-preview{display:block;max-width:120px;max-height:120px;margin-top:6px;border-radius:6px}
 .forms{margin:0 0 10px;flex-wrap:wrap}.forms button[aria-pressed=true]{border-width:2px;font-weight:700}
-.rune{display:block;width:min(100%,380px);margin:8px auto 18px}.rune path,.rune circle{stroke:#8a6d2f;stroke-width:2}.rune a:hover path,.rune a:focus path{filter:brightness(1.15)}.rune text{font-weight:700;font-size:15px;fill:#2b1a12;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.rune{display:block;width:min(100%,640px);margin:8px auto 18px}.rune .sky{fill:#111015}.rune .orbit{fill:none;stroke:#d8b45a;stroke-width:1.5}.rune .orbit.moon{stroke-width:1;opacity:.8}.rune .orbit.faint{opacity:.45}
+.rune .ticks{fill:none;stroke:#d8b45a;stroke-width:12;stroke-dasharray:1.5 7;opacity:.7}.rune .star{fill:#d8b45a}.rune .ball{fill:#1c1a22;stroke:#d8b45a;stroke-width:2}.rune a,.rune [data-jump]{cursor:pointer}.rune a:hover .ball,.rune a:focus .ball,.rune [data-jump]:hover .ball,.rune [data-jump]:focus .ball{fill:#3a3245}
+.rune .icon{fill:#e9cd80;text-anchor:middle;dominant-baseline:central;pointer-events:none}.rune .label{font:700 15px Alegreya,Georgia,serif;fill:#e9cd80;text-anchor:middle;paint-order:stroke;stroke:#111015;stroke-width:4;pointer-events:none}.rune .label.small{font-size:11px}
 .blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.blocks>section{min-width:0}
 
 .blocks .tag { white-space: nowrap; display: inline-block; }
@@ -248,3 +250,4 @@ dialog.wide fieldset.crop{display:grid;grid-template-columns:11rem minmax(0,1fr)
 .book.wide figure{float:none;width:auto;margin:calc(var(--pad)*-1) calc(var(--pad)*-1) .25rem}
 .book.wide figure img{max-height:560px;object-fit:cover;object-position:center 30%;-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' viewBox='0 0 1000 1000' preserveAspectRatio='none'%3E%3Cfilter id='f' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='110' xChannelSelector='R' yChannelSelector='G'/%3E%3CfeGaussianBlur stdDeviation='22'/%3E%3C/filter%3E%3Cpath filter='url(%23f)' d='M-200 -200H1200V860H-200Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' viewBox='0 0 1000 1000' preserveAspectRatio='none'%3E%3Cfilter id='f' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='7'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='110' xChannelSelector='R' yChannelSelector='G'/%3E%3CfeGaussianBlur stdDeviation='22'/%3E%3C/filter%3E%3Cpath filter='url(%23f)' d='M-200 -200H1200V860H-200Z'/%3E%3C/svg%3E")}
 .book.wide .lead{columns:2 20rem;column-gap:2rem}}
+.rune [data-jump]:focus,.rune a:focus{outline:none}
