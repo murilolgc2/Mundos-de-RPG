@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.26.0', date: '2026-12-27', title: 'Vários pets e NPC híbrido', changes: [
+    'Personagens e NPCs podem ter mais de um pet.',
+    'NPC pode ser híbrido: a segunda raça é escolhida ao criar ou editar.',
+    'Famílias, clãs e pets são marcados no botão “Famílias, pets e vínculos”.',
+  ] },
   { version: '0.25.0', date: '2026-12-27', title: 'Imagens como pintura na página', changes: [
     'Imagem deitada ocupa o alto da página, com o texto em duas colunas embaixo.',
     'No computador, a imagem encosta na borda do papel e se desfaz como tinta nos lados voltados para o texto.',

@@ -95,7 +95,7 @@ export function editSheet(root, entry, sources, done) {
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
       ${vitalsFields(entry)}
-      ${['raca', 'raca2', 'pet'].map(card).join('')}`],
+      ${['raca', 'raca2'].map(card).join('')}`],
     ['Trajetória', ['prof', 'classe', 'origem'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
     ['Números e mochila', `${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],

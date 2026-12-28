@@ -82,6 +82,8 @@ export const clanType = (entry) => entry.clan_type || 'cla';
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
 // Uma pessoa pode ter vários clãs e famílias (o primeiro é a coluna clan_id) e várias afiliações.
 export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? [])].filter(Boolean))];
+// Vários pets: o primeiro fica em pet_id, os demais na lista.
+export const petIds = (entry) => [...new Set([entry.sheet?.pet_id, ...(entry.sheet?.pets ?? [])].filter(Boolean))];
 export const affiliations = (entry) => [{ id: entry.sheet?.afil_id, cargo: entry.sheet?.afil_cargo }, ...(entry.sheet?.afils ?? [])]
   .filter((a, i, all) => a.id && all.findIndex((b) => b.id === a.id) === i);
 // Clã que vai antes do nome e família que vai depois: a escolhida ou, sem escolha, a primeira.
@@ -114,6 +116,8 @@ export function sheetCards(entry, byId) {
   const after = (key, more) => { if (more.length) cards.splice(cards.findIndex((c) => c.key === key) + 1, 0, ...more); };
   after('cla', clanIds(entry).filter((id) => id !== entry.clan_id && byId[id]).map((id) => byId[id])
     .map((link) => ({ key: 'cla', label: clanLabel(link), side: 'R', name: link.name, text: summary(excerpt(link.description)), link })));
+  after('pet', petIds(entry).filter((id) => id !== data.pet_id && byId[id]).map((id) => byId[id])
+    .map((link) => ({ key: 'pet', label: 'Pet', side: 'L', name: link.name, text: summary(excerpt(link.description)), link })));
   after('afil', affiliations(entry).filter((a) => a.id !== data.afil_id && byId[a.id])
     .map((a) => ({ key: 'afil', label: 'Afiliação', side: 'L', name: byId[a.id].name, text: a.cargo ? `Cargo: ${a.cargo}` : summary(excerpt(byId[a.id].description)), link: byId[a.id] })));
   return cards.filter((c) => c.name || c.text);

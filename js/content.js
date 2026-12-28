@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, clanIds, clanType, affiliations, excerpt, summary } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, clanIds, petIds, clanType, affiliations, excerpt, summary } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
@@ -150,6 +150,7 @@ export async function content(ctx) {
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
         ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
+        ${petIds(entry).map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Pet:</em></strong> ${link(p)}</p>`).join('')}
         ${elements(entry) ? `<p><strong><em>Elementos:</em></strong> ${elements(entry)}</p>` : ''}` : ''}`;
       const choose = editable && !NO_TRAITS.includes(section) && section !== 'profissoes' ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
       const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${power?.one ?? 'habilidade'}</button>` : '';
@@ -196,7 +197,7 @@ export async function content(ctx) {
         section === 'racas' ? raceButtons(entry) : '',
         ['racas', 'bestiario'].includes(section) && editable ? '<button class="ghost" data-creator>Criador / Criação</button>' : '',
         editable && player ? '<button data-sheet-edit>Editar ficha</button>' : '',
-        editable && person ? '<button data-links>Clãs, afiliações e elementos</button>' : '',
+        editable && person ? '<button data-links>Famílias, pets e vínculos</button>' : '',
         editable && section === 'npcs' ? '<button data-equipment>Equipamentos</button><button data-vitals>Idade, sexo e liderança</button>' : '',
         editable ? `<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button>` : '',
         can.manager && editable ? '<button class="ghost" data-access>Dar acesso</button>' : '',
@@ -237,13 +238,15 @@ export async function content(ctx) {
       races: entries.filter((e) => e.kind === 'racas'), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
       powers: entries.filter((e) => e.kind === section),
       // Raça metamorfa pede uma segunda imagem já na criação.
-      morphs: PEOPLE.includes(section) ? (raceId) => canTransform({ race_id: raceId, sheet: row?.sheet }, byId) : null,
+      morphs: PEOPLE.includes(section) ? (raceId, second) => canTransform({ race_id: raceId, sheet: { ...row?.sheet, raca2_id: second ?? row?.sheet?.raca2_id } }, byId) : null,
       altImage: row && url(row.alt_image_path),
-      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
+      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(section === 'npcs' ? [['raca2_id', 'Segunda raça (híbrido)', 'racas']] : []), ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
         .map(([key, text, kind]) => {
-          const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
+          // Nos personagens a segunda raça fica na ficha; aqui ela só sai da lista da primeira.
+          const current = key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key];
+          const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && section !== 'npcs' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
           // Uma raça oculta já escolhida continua na lista, para não se perder ao salvar.
-          if (row?.[key] && !options.some((o) => o[0] === row[key])) options.push([row[key], byId[row[key]]?.name ?? 'Ficha oculta']);
+          if (current && !options.some((o) => o[0] === current)) options.push([current, byId[current]?.name ?? 'Ficha oculta']);
           return [key, text, [['', 'Nenhum'], ...options]];
         })
         : typed ? [[typed[0], 'Tipo', typed[1]], ...(section === 'clas' ? [['succession', 'Sucessão', SYSTEMS]] : [])] : [],
@@ -453,7 +456,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
-      `<option value="${esc(v)}" ${v === (row?.[key] ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
+      `<option value="${esc(v)}" ${v === ((key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
     ${table === 'entries' && powers && POWERS[defaults.kind]?.sub ? powerField(row, powers, POWERS[defaults.kind]) : ''}
@@ -476,8 +479,9 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   arrange?.(el);
   const morph = el.querySelector('[data-morph]');
   if (morph) {
-    const check = () => { morph.hidden = !morphs(el.elements.race_id?.value || row?.race_id); };
+    const check = () => { morph.hidden = !morphs(el.elements.race_id?.value || row?.race_id, el.elements.raca2_id?.value); };
     el.elements.race_id?.addEventListener('change', check);
+    el.elements.raca2_id?.addEventListener('change', check);
     check();
   }
   dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
@@ -518,6 +522,15 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     const invalid = check?.(values, el);
     if (invalid) return toast(invalid);
     if (table === 'entries' && el.elements.parte_de) values.sheet = { ...(row?.sheet ?? {}), origem_id: el.elements.parte_de.value, origem_tipo: el.elements.parte_de.value ? 'subdivisao' : '' };
+    // A segunda raça não é coluna: vai para dentro da ficha.
+    if ('raca2_id' in values) {
+      const { raca2_id: second, ...columns } = values;
+      if (second && second === columns.race_id) return toast('Escolha uma segunda raça diferente da primeira.');
+      delete values.raca2_id;
+      values.sheet = { ...(values.sheet ?? row?.sheet ?? {}) };
+      if (second) values.sheet.raca2_id = second;
+      else delete values.sheet.raca2_id;
+    }
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';
     if (problem) return toast(problem);

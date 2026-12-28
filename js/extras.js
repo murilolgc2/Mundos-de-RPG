@@ -2,7 +2,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
-import { clanIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, holds, POWERS } from './lib.js';
+import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, holds, POWERS } from './lib.js';
 import { saveEntry } from './vitals.js';
 import { leaderProblem, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
@@ -31,10 +31,14 @@ export function editLinks(root, entry, entries, abilities, done) {
   const trades = entries.filter((e) => e.kind === 'profissoes');
   const myTrades = professionIds(entry, entries);
   const unseenTrades = myTrades.filter((id) => !trades.some((t) => t.id === id));
-  const dialog = openDialog(root, `<form><h2>Clãs, afiliações e elementos</h2>
+  const beasts = entries.filter((e) => e.kind === 'bestiario');
+  const myPets = petIds(entry);
+  const unseenPets = myPets.filter((id) => !beasts.some((b) => b.id === id));
+  const dialog = openDialog(root, `<form><h2>Famílias, clãs, pets e vínculos</h2>
     <fieldset><legend>Clãs e famílias</legend>${clans.map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
     <label>Clã que aparece antes do nome<select name="nome_cla"></select></label>
     <label>Família que aparece depois do nome<select name="nome_familia"></select></label>
+    <fieldset><legend>Pets</legend>${beasts.map((b) => check('pet', b.id, myPets.includes(b.id), esc(b.name))).join('') || '<p class="muted">Cadastre os pets no Bestiário.</p>'}</fieldset>
     <fieldset><legend>Afiliações</legend>${groups.map((g) => { const a = joined.find((x) => x.id === g.id); return `<div class="affiliation">${check('afil', g.id, !!a, esc(g.name))}
       <input aria-label="Cargo em ${esc(g.name)}" placeholder="Cargo" maxlength="80" name="cargo_${g.id}" value="${esc(a?.cargo)}"></div>`; }).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
     <fieldset><legend>Elementos</legend>${magics.map((m) => check('elemento', m.id, elements.includes(m.id), esc(m.name))).join('') || '<p class="muted">Cadastre os elementos em Habilidades aprendidas.</p>'}</fieldset>
@@ -48,7 +52,8 @@ export function editLinks(root, entry, entries, abilities, done) {
     const afils = [...chosenOf(el, 'afil').map((id) => ({ id, cargo: el.elements[`cargo_${id}`].value.trim() })), ...unseenAfils];
     const problem = main !== entry.clan_id && main ? leaderProblem(entry.sheet, byId[main]) : '';
     if (problem) { toast(problem); return false; }
-    const sheet = clean({ ...entry.sheet, clas: picked.filter((id) => id !== main), nome_cla: nomeCla, nome_familia: nomeFamilia,
+    const pets = [...chosenOf(el, 'pet'), ...unseenPets];
+    const sheet = clean({ ...entry.sheet, pet_id: pets[0], pets: pets.slice(1), clas: picked.filter((id) => id !== main), nome_cla: nomeCla, nome_familia: nomeFamilia,
       afil_id: afils[0]?.id, afil_cargo: afils[0]?.cargo, afils: afils.slice(1),
       elementos: [...chosenOf(el, 'elemento'), ...unseenElements], profissoes: [...chosenOf(el, 'profissao'), ...unseenTrades] });
     // A lista passa a valer no lugar da escolha única da ficha.

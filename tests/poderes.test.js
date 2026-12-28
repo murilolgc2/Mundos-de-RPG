@@ -36,3 +36,11 @@ test('transformação aprendida soma formas, salvo quando o mestre pôs o númer
   assert.equal(formCount({ race_id: 'm' }, byId, 1), 4);
   assert.equal(formCount({ race_id: 'm', sheet: { num_formas: '2' } }, byId, 1), 2);
 });
+
+test('uma pessoa pode ter vários pets, cada um com o seu quadro', async () => {
+  const { petIds, sheetCards } = await import('../js/lib.js');
+  const byId = { a: { id: 'a', name: 'Lobo', description: '' }, b: { id: 'b', name: 'Corvo', description: '' } };
+  const entry = { sheet: { pet_id: 'a', pets: ['b', 'a'] } };
+  assert.deepEqual(petIds(entry), ['a', 'b']);
+  assert.deepEqual(sheetCards(entry, byId).filter((c) => c.key === 'pet').map((c) => c.name), ['Lobo', 'Corvo']);
+});
