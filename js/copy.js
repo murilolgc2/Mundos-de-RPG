@@ -1,7 +1,7 @@
 // Levar o conteúdo deste mundo para outro: direto, quando o usuário é mestre ou adm dos dois, ou num arquivo .json.
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { SECTIONS, expandTabs, tabOf } from './lib.js';
+import { SECTIONS, expandTabs, tabOf, inlinePaths, moveImages } from './lib.js';
 import { removeImages } from './images.js';
 import { FORMAT, TABLES, select, imagePaths } from './bundle.js';
 import { remap, match } from './remap.js';
@@ -79,9 +79,18 @@ export async function run(source, target, { tabs: picked, update, seesHidden }, 
     await put('abilities', a, old, { ...pick(a, ABILITY), entry_id: map.get(a.entry_id) ?? null }, ['image_path']);
   }
 
+  // Imagens no meio dos textos do que foi copiado.
+  const moved = new Map();
+  const freshIds = new Set(written.map((w) => w.row.id));
+  const texts = [...written.map((w) => w.row.description), ...stories.filter((s) => freshIds.has(s.entry_id) && (!s.hidden || seesHidden)).map((s) => s.body)];
+  for (const path of new Set(texts.flatMap(inlinePaths))) {
+    const next = await image(path);
+    if (next) moved.set(path, next);
+  }
+
   progress('Ligando tudo…');
   for (const { table, row, old } of written) {
-    const changes = { description: remap(row.description, map, known) };
+    const changes = { description: moveImages(remap(row.description, map, known), moved) };
     if (table === 'abilities' && row.parent_id && map.has(row.parent_id)) changes.parent_id = map.get(row.parent_id);
     if (table === 'entries') {
       Object.assign(changes, { sheet: remap(row.sheet ?? {}, map, known), race_id: map.get(row.race_id) ?? old?.race_id ?? null, clan_id: map.get(row.clan_id) ?? old?.clan_id ?? null });
@@ -99,7 +108,7 @@ export async function run(source, target, { tabs: picked, update, seesHidden }, 
     if (!fresh.has(s.entry_id) || (s.hidden && !seesHidden)) continue;
     const entry_id = map.get(s.entry_id);
     const old = theirStories.find((d) => d.entry_id === entry_id && d.title === s.title);
-    const values = { ...pick(s, ['category', 'title', 'start_year', 'start_month', 'end_year', 'end_month', 'hidden']), body: remap(s.body, map, known) };
+    const values = { ...pick(s, ['category', 'title', 'start_year', 'start_month', 'end_year', 'end_month', 'hidden']), body: moveImages(remap(s.body, map, known), moved) };
     const { error } = await (old ? db.from('stories').update(values).eq('id', old.id) : db.from('stories').insert({ ...values, rpg_id: target, entry_id }));
     if (error) failed.push(`história “${s.title}”`);
   }

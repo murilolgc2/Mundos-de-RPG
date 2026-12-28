@@ -44,10 +44,19 @@ export function readDisplays(saved) {
 }
 
 // Texto com títulos ("## Título") e destaques ("**Nome:**"), como nas páginas de livro de RPG.
+// Imagem no meio do texto: <img:mundo/arquivo>.
+const INLINE = /<img:([\w-]+\/[\w-]+\.(?:webp|png|gif|jpe?g))>/g;
+export const inlinePaths = (text) => [...new Set([...String(text ?? '').matchAll(INLINE)].map((m) => m[1]))];
+export const stripImages = (text) => String(text ?? '').replace(INLINE, '');
+// Troca os caminhos das imagens do texto, quando ele vai para outro mundo.
+export const moveImages = (text, moved) => String(text ?? '').replace(INLINE, (all, path) => moved.has(path) ? `<img:${moved.get(path)}>` : all);
+// Título: "# Título #" (ou a linha começando com "## ").
+const heading = (line) => line.match(/^#{1,2}\s*(.*?[^#\s])\s*#{1,2}$/)?.[1] ?? line.match(/^##\s+(.+)$/)?.[1];
 export function rich(text) {
   return String(text ?? '').split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
     const bold = (s) => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong><em>$1</em></strong>');
-    return line.startsWith('## ') ? `<h2>${bold(line.slice(3))}</h2>` : `<p>${bold(line)}</p>`;
+    const title = heading(line);
+    return title ? `<h2>${bold(title)}</h2>` : `<p>${bold(line)}</p>`;
   }).join('');
 }
 
@@ -59,8 +68,8 @@ export const SHEET_CARDS = [
 // Primeira estrofe: do começo até a primeira linha em branco ou o próximo título.
 export const excerpt = (text) => {
   const stanza = [];
-  for (const line of String(text ?? '').split('\n').map((l) => l.trim())) {
-    if (line && !line.startsWith('## ')) stanza.push(line.replace(/\*\*/g, ''));
+  for (const line of stripImages(text).split('\n').map((l) => l.trim())) {
+    if (line && !heading(line)) stanza.push(line.replace(/\*\*/g, ''));
     else if (stanza.length) break;
   }
   return stanza.join('\n');

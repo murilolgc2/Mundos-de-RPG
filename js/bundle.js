@@ -1,4 +1,4 @@
-import { expandTabs, tabOf } from './lib.js';
+import { expandTabs, tabOf, inlinePaths } from './lib.js';
 
 // O arquivo .json que leva um mundo para quem não participa dele: fichas, ligações e imagens.
 export const FORMAT = 'livro-dos-mundos';
@@ -22,7 +22,8 @@ export function select(all, chosen, hidden) {
     known: [...all.entries, ...all.abilities].map((r) => r.id),
   };
 }
-export const imagePaths = (data) => [...new Set([...data.entries, ...data.abilities].flatMap((r) => [...IMAGE_KEYS.map((k) => r[k]), ...(Array.isArray(r.form_images) ? r.form_images : [])].filter(Boolean)))];
+export const textImages = (data) => [...new Set([...[...data.entries, ...data.abilities].map((r) => r.description), ...(data.stories ?? []).map((s) => s.body)].flatMap(inlinePaths))];
+export const imagePaths = (data) => [...new Set([...[...data.entries, ...data.abilities].flatMap((r) => [...IMAGE_KEYS.map((k) => r[k]), ...(Array.isArray(r.form_images) ? r.form_images : [])].filter(Boolean)), ...textImages(data)])];
 
 // O arquivo vem de fora: confere o formato antes de usar.
 export function read(text) {

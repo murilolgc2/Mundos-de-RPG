@@ -1,5 +1,5 @@
 // Menções: enquanto se escreve, "{" busca o que está cadastrado. O texto guarda {#id}; a tela mostra o nome.
-import { escapeHtml as esc, originLabel, tabOf, TYPED } from './lib.js';
+import { escapeHtml as esc, originLabel, tabOf, TYPED, stripImages } from './lib.js';
 import { frame, readCrop } from './crop.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -37,8 +37,11 @@ export function suggest(targets, query) {
   return targets.map((t) => [score(t), t]).filter(([s]) => s < 2).sort((a, b) => a[0] - b[0] || a[1].label.localeCompare(b[1].label)).slice(0, 8).map(([, t]) => t);
 }
 
+// No campo de texto a imagem aparece como <imagem 1a2b3c4d>.
+const codes = new Map();
+const code = (path) => { const short = path.split('/')[1].slice(0, 8); codes.set(short, path); return `<imagem ${short}>`; };
 export function encode(text, targets) {
-  return String(text ?? '').replace(/\{([^{}#\n]+)\}/g, (all, name) => {
+  return String(text ?? '').replace(/<imagem ([\w-]+)>/g, (all, short) => codes.has(short) ? `<img:${codes.get(short)}>` : all).replace(/\{([^{}#\n]+)\}/g, (all, name) => {
     const found = targets.find((t) => fold(t.label) === fold(name.trim()));
     return found ? `{#${found.id}}` : all;
   });
@@ -47,15 +50,48 @@ const replaceIds = (text, targets, fn) => {
   const byId = new Map(targets.map((t) => [t.id, t]));
   return String(text ?? '').replace(/\{#([\w-]+)\}/g, (all, id) => fn(byId.get(id), all));
 };
-export const decode = (text, targets) => replaceIds(text, targets, (t, all) => t ? `{${t.label}}` : all);
-export const plain = (text, targets) => replaceIds(text, targets, (t) => t?.name ?? '???');
+export const decode = (text, targets) => replaceIds(String(text ?? '').replace(/<img:([\w-]+\/[\w.-]+)>/g, (all, path) => code(path)), targets, (t, all) => t ? `{${t.label}}` : all);
+export const plain = (text, targets) => replaceIds(stripImages(text), targets, (t) => t?.name ?? '???');
 // Recebe HTML já escapado e troca as menções por links.
-export const linkify = (html, targets) => replaceIds(html, targets, (t) => t
+export const linkify = (html, targets) => replaceIds(String(html).replace(/&lt;img:([\w-]+\/[\w-]+\.(?:webp|png|gif|jpe?g))&gt;/g, '<img class="inline" data-path="$1" alt="">'), targets, (t) => t
   ? `<a class="mention" href="${esc(t.href)}" data-kind="${esc(t.type)}" data-img="${esc(t.image)}" data-crop="${Object.values(readCrop(t.crop)).join()}">${esc(t.name)}</a>`
   : '<span class="muted locked" data-locked tabindex="0">???</span>');
 
 // Lista de sugestões embaixo do campo de texto.
-export function attach(field, targets) {
+// Digitar <> (ou tocar no botão) escolhe uma imagem e a põe naquele ponto do texto.
+function images(field, upload) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost insert-image', textContent: 'Inserir imagem <>' });
+  const status = Object.assign(document.createElement('small'), { className: 'muted' });
+  field.closest('label').after(button, status, input);
+  let at = null;
+  const pick = (position) => { at = position; input.value = ''; input.click(); };
+  button.onclick = () => pick(field.selectionStart);
+  field.addEventListener('input', () => {
+    const end = field.selectionStart;
+    if (field.value.slice(end - 2, end) !== '<>') return;
+    field.setRangeText('', end - 2, end, 'end');
+    pick(end - 2);
+  });
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const save = field.form.querySelector('[data-save]');
+    save.disabled = button.disabled = true;
+    status.textContent = ' Enviando a imagem…';
+    try {
+      const path = await upload(file);
+      field.setRangeText(code(path), at, at, 'end');
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = ` ${error.message}`;
+    }
+    save.disabled = button.disabled = false;
+  };
+}
+
+export function attach(field, targets, upload) {
+  if (upload) images(field, upload);
   const list = document.createElement('ul');
   list.className = 'suggest';
   list.hidden = true;

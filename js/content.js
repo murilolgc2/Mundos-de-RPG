@@ -226,6 +226,8 @@ export async function content(ctx) {
   }
 
   function bind(root, refresh) {
+    const inline = [...root.querySelectorAll('img[data-path]')];
+    urls(inline.map((img) => img.dataset.path)).then((src) => inline.forEach((img) => { img.src = src(img.dataset.path); }));
     // Imagem deitada vira faixa no alto da página.
     root.querySelectorAll('.book>figure img').forEach((img) => {
       const shape = () => img.closest('.book').classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
@@ -478,7 +480,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
     ${table === 'entries' && powers && POWERS[defaults.kind]?.sub ? powerField(row, powers, POWERS[defaults.kind]) : ''}
     ${table === 'entries' && defaults.kind === 'eventos' ? whenFields(row, events, calendar) : ''}
-    <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Comece uma linha com ## para criar um título; use **texto** para destacar.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
+    <label>Descrição <small class="muted">Digite { para mencionar.</small>${table === 'entries' ? ' <small class="muted">Use # Título # numa linha para criar um título, **texto** para destacar e &lt;&gt; para pôr uma imagem.</small>' : ''}<textarea name="description" rows="6" maxlength="${table === 'entries' ? 20000 : 5000}">${esc(decode(row?.description, targets))}</textarea></label>
     <label>${row?.image_path ? 'Trocar imagem ou GIF' : 'Imagem ou GIF'}<input name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
     ${cropFields()}
     ${links ? `<fieldset data-links-field hidden><legend>Raças e personagens que têm esta habilidade</legend>${links.list.map((e) => `<label class="check"><input type="checkbox" name="link" value="${e.id}" ${links.checked.has(e.id) ? 'checked' : ''}> ${esc(e.name)} <small class="muted">${originLabel(e.kind, e)}</small></label>`).join('') || '<p class="muted">Nada para ligar ainda.</p>'}</fieldset>` : ''}
@@ -489,7 +491,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       <button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`;
   root.append(dialog);
   dialog.showModal();
-  attach(dialog.querySelector('[name=description]'), targets);
+  attach(dialog.querySelector('[name=description]'), targets, (file) => upload(defaults.rpg_id ?? row.rpg_id, file));
   dialog.addEventListener('close', () => dialog.remove());
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);

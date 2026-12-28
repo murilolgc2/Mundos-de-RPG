@@ -1,3 +1,4 @@
+import { upload } from './images.js';
 // Histórias: capítulos de um livro ou lembranças de um personagem, com data no calendário do mundo.
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
@@ -47,7 +48,7 @@ export function editStory(root, { story, entry, category, calendar, targets, can
     <label class="check"><input type="checkbox" name="range" ${end ? 'checked' : ''}> A história tem início e fim</label>
     ${dateFields('start', 'Data', start, calendar, { required: true })}
     <div data-end>${dateFields('end', 'Fim', end, calendar)}</div>
-    <label>Texto <small class="muted">Digite { para mencionar alguém ou algo.</small><textarea name="body" rows="12" maxlength="20000">${esc(decode(story?.body, targets))}</textarea></label>
+    <label>Texto <small class="muted">Digite { para mencionar; # Título # cria um título e &lt;&gt; põe uma imagem.</small><textarea name="body" rows="12" maxlength="20000">${esc(decode(story?.body, targets))}</textarea></label>
     ${canHide ? `<label class="check"><input type="checkbox" name="hidden" ${story?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
     <div class="row end actions">${story ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}<button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
     const title = el.elements.title.value.trim();
@@ -73,7 +74,7 @@ export function editStory(root, { story, entry, category, calendar, targets, can
   const endBox = dialog.querySelector('[data-end]');
   form.elements.range.onchange = () => { endBox.hidden = !form.elements.range.checked; };
   endBox.hidden = !form.elements.range.checked;
-  attach(form.elements.body, targets);
+  attach(form.elements.body, targets, (file) => upload(entry.rpg_id, file));
   const remove = dialog.querySelector('[data-remove]');
   if (remove) remove.onclick = async () => {
     if (!confirm(`Apagar "${story.title}"?`)) return;

@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.28.0', date: '2026-12-28', title: 'Imagens e títulos no meio do texto', changes: [
+    'Digite <> na descrição ou numa história para pôr uma imagem naquele ponto.',
+    'Uma linha no formato # Título # vira título.',
+  ] },
   { version: '0.27.0', date: '2026-12-28', title: 'Runa em forma de sistema solar', changes: [
     'A runa mostra os elementos como planetas em órbita, com ícone ou imagem, e o que está dentro deles como luas.',
     'Dá para criar elementos dentro de elementos (botão “+ Subelemento”).',
