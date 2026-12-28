@@ -1,3 +1,4 @@
+import { tidy } from './dialog.js';
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { SECTIONS, tabOf, findSection, readDisplays, THEMES } from './lib.js';
@@ -85,7 +86,7 @@ function editor(root, found, current, refresh) {
         <button type="button" class="ghost" data-down="${i}" aria-label="Descer" ${i < list.length - 1 ? '' : 'disabled'}>↓</button>
         <button type="button" class="danger" data-drop="${i}" aria-label="Remover">✕</button></li>`).join('')}</ol>
       <button type="button" class="ghost" data-add ${list.length >= 12 ? 'disabled' : ''}>+ Adicionar display</button>
-      <div class="row end"><button type="button" class="ghost" data-cancel>Cancelar</button><button type="button" data-save>Salvar</button></div></form>`;
+      <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button type="button" data-save>Salvar</button></div></form>`;
     const change = (sel, fn) => dialog.querySelectorAll(sel).forEach((b) => { b.onclick = () => { read(); fn(b); draw(); }; });
     const swap = (a, b) => { [list[a], list[b]] = [list[b], list[a]]; };
     change('[data-up]', (b) => swap(+b.dataset.up, b.dataset.up - 1));
@@ -107,5 +108,6 @@ function editor(root, found, current, refresh) {
   };
   draw();
   dialog.showModal();
+  tidy(dialog);
   dialog.addEventListener('close', () => dialog.remove());
 }

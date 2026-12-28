@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.29.0', date: '2026-12-28', title: 'Janelas mais limpas', changes: [
+    'Salvar e Cancelar ficam num bloco ao lado, sempre à vista.',
+    'Listas longas viram grupos que abrem e fecham, com contagem e pesquisa.',
+    'Chefe e fundador só aparecem para quem tem família ou clã.',
+  ] },
   { version: '0.28.0', date: '2026-12-28', title: 'Imagens e títulos no meio do texto', changes: [
     'Digite <> na descrição ou numa história para pôr uma imagem naquele ponto.',
     'Uma linha no formato # Título # vira título.',

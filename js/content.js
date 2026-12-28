@@ -6,7 +6,7 @@ import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, c
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
 import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, canTransform, formCount, MAX_FORMS } from './rules.js';
-import { openDialog } from './dialog.js';
+import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
 import { upload, removeImages, urls } from './images.js';
@@ -199,7 +199,7 @@ export async function content(ctx) {
         ['racas', 'bestiario'].includes(section) && editable ? '<button class="ghost" data-creator>Criador / Criação</button>' : '',
         editable && player ? '<button data-sheet-edit>Editar ficha</button>' : '',
         editable && person ? '<button data-links>Famílias, pets e vínculos</button>' : '',
-        editable && section === 'npcs' ? '<button data-equipment>Equipamentos</button><button data-vitals>Idade, sexo e liderança</button>' : '',
+        editable && section === 'npcs' ? `<button data-equipment>Equipamentos</button><button data-vitals>Idade, sexo${clanIds(entry).length ? ' e liderança' : ''}</button>` : '',
         editable ? `<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button>` : '',
         can.manager && editable ? '<button class="ghost" data-access>Dar acesso</button>' : '',
         can.remove(entry) ? '<button class="danger" data-delete>Apagar</button>' : '',
@@ -487,7 +487,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${morphs ? `<label data-morph hidden>${row?.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada (raça metamorfa)'}<input name="alt_image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${altImage ? `<img class="alt-preview" src="${esc(altImage)}" alt="">` : ''}</label>` : ''}
     ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
     ${owner && !askVisible ? `<label class="check"><input name="hidden" type="checkbox" ${row?.hidden ? 'checked' : ''}> Esconder dos jogadores</label>` : ''}
-    <div class="row end">${deletable ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}
+    <div class="row end actions">${deletable ? '<button type="button" class="danger" data-remove>Apagar</button>' : ''}
       <button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`;
   root.append(dialog);
   dialog.showModal();
@@ -496,6 +496,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);
   arrange?.(el);
+  tidy(dialog);
   const morph = el.querySelector('[data-morph]');
   if (morph) {
     const check = () => { morph.hidden = !morphs(el.elements.race_id?.value || row?.race_id, el.elements.raca2_id?.value); };

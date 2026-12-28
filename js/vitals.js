@@ -1,6 +1,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
+import { clanIds } from './lib.js';
 import { SEXES, raceRules, ageText, leaderProblem } from './rules.js';
 
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
@@ -23,7 +24,8 @@ export function vitalsFields(entry) {
     <label>Idade<input name="idade" type="number" min="0" step="1" value="${esc(data.idade)}"><small class="muted" data-age-hint></small></label>
     <label>Sexo<select name="sexo"></select></label>
     ${entry.kind === 'npcs' ? `<label class="check"><input type="checkbox" name="imortal" value="1" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>` : ''}
-    <label>Liderança no clã ou família<select name="lideranca">${options([['', 'Nenhuma'], ['chefe', 'Chefe'], ['fundador', 'Fundador(a)']], data.lideranca)}</select></label>`;
+    ${clanIds(entry).length ? `<label>Liderança no clã ou família<select name="lideranca">${options([['', 'Nenhuma'], ['chefe', 'Chefe'], ['fundador', 'Fundador(a)']], data.lideranca)}</select></label>`
+    : '<input type="hidden" name="lideranca" value="">'}`;
 }
 
 // Atualiza os sexos e o limite de idade conforme as raças escolhidas na própria janela.
