@@ -47,7 +47,7 @@ test('uma pessoa pode ter vários pets, cada um com o seu quadro', async () => {
 
 test('a runa monta elementos e subelementos', async () => {
   const { elementTree } = await import('../js/lib.js');
-  const entries = [{ id: 'f', kind: 'magia', name: 'Fogo' }, { id: 'l', kind: 'magia', name: 'Lava', sheet: { origem_id: 'f' } }, { id: 'x', kind: 'magia', name: 'Solto', sheet: { origem_id: 'sumiu' } }];
+  const entries = [{ id: 'f', kind: 'magia', name: 'Fogo' }, { id: 'l', kind: 'magia', name: 'Lava', sheet: { origem_id: 'f' } }, { id: 'x', kind: 'magia', name: 'Solto', sheet: { origem_id: 'sumiu' } }, { id: 'p', kind: 'magia', name: 'Primordial', sheet: { primordial: '1' } }];
   const shape = (nodes) => nodes.map((n) => [n.name, shape(n.moons)]);
   assert.deepEqual(shape(elementTree(entries)), [['Fogo', [['Lava', []]]], ['Solto', []]]);
 });

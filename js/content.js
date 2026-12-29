@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, clanIds, petIds, clanType, affiliations, excerpt, summary } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, affiliations, excerpt, summary } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
@@ -154,12 +154,14 @@ export async function content(ctx) {
         ${petIds(entry).map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Pet:</em></strong> ${link(p)}</p>`).join('')}
         ${elements(entry) ? `<p><strong><em>Elementos:</em></strong> ${elements(entry)}</p>` : ''}` : ''}`;
       const choose = editable && !NO_TRAITS.includes(section) && section !== 'profissoes' ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
-      const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${power?.one ?? 'habilidade'}</button>` : '';
+      const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${isPrimordial(entry) ? 'técnica primordial' : power?.one ?? 'habilidade'}</button>` : '';
       const buttons = editable ? `<div class="row">${choose}${create}</div>` : '';
       const listed = person ? abilities.filter((a) => automatic(a) || picked.has(a.id)) : abilities.filter((a) => a.entry_id === entry.id || a.element_id === entry.id || picked.has(a.id));
       const lockedPowers = stubs.filter((s) => s.kind === 'habilidade' && picked.has(s.id));
+      const core = section === 'magia' && entries.find(isPrimordial);
+      const shared = core && core.id !== entry.id ? abilities.filter((a) => a.element_id === core.id) : [];
       const traits = NO_TRAITS.includes(section) ? '' : `<div class="head"><h2>${section === 'racas' ? 'Habilidades de raça' : 'Habilidades'}</h2>${buttons}</div>
-        ${person ? grouped(listed, lockedPowers.length ? '' : 'Nenhuma habilidade ainda.') : abilityList(listed, url, canEditAbility, targets, names)}${lockedPowers.length ? abilityList(lockedPowers, url, canEditAbility, targets) : ''}`;
+        ${person ? grouped(listed, lockedPowers.length ? '' : 'Nenhuma habilidade ainda.') : abilityList(listed, url, canEditAbility, targets, names)}${lockedPowers.length ? abilityList(lockedPowers, url, canEditAbility, targets) : ''}${shared.length ? `<h2>Técnicas primordiais</h2><p class="muted">Usáveis em todos os elementos.</p>${abilityList(shared, url, canEditAbility, targets, names)}` : ''}`;
       const gear = section === 'npcs' ? equipment(entry).map((id) => byId[id]).filter(Boolean) : [];
       const bag = section === 'npcs' ? String(entry.sheet?.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean) : [];
       const kit = gear.length || bag.length ? `<h2>Equipamentos</h2><ul>${gear.map((g) => `<li>${link(g)} <small>${originLabel('armas', g)}</small></li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
@@ -167,7 +169,7 @@ export async function content(ctx) {
       const deep = section === 'magia';
       const parts = power?.sub && (deep || !entry.sheet?.origem_id) ? entries.filter((e) => e.kind === section && e.sheet?.origem_id === entry.id) : [];
       const grade = section === 'magia' && entry.sheet?.grau ? `<p><strong><em>Grau de complexidade:</em></strong> ${esc(entry.sheet.grau)}</p>` : '';
-      const family = !power ? '' : `${grade}<p><strong><em>${entry.sheet?.origem_id ? `${power.sub} de` : power.top}</em></strong>${upper ? `: ${link(upper)}` : ''}</p>
+      const family = !power ? '' : isPrimordial(entry) ? `${grade}<p class="muted">O que está aqui pode ser usado em todos os elementos.</p>` : `${grade}<p><strong><em>${entry.sheet?.origem_id ? `${power.sub} de` : power.top}</em></strong>${upper ? `: ${link(upper)}` : ''}</p>
         ${power.sub && (deep || !entry.sheet?.origem_id) ? `<div class="head"><h2>${power.subs}</h2>${can.create(section) ? `<button class="ghost" data-part>+ ${power.sub}</button>` : ''}</div>${parts.length ? `<ul>${parts.map((p) => `<li>${link(p)}</li>`).join('')}</ul>` : '<p class="muted">Nada ainda.</p>'}` : ''}`;
       const belongs = section === 'racas' ? entries.filter((e) => e.race_id === entry.id || e.sheet?.raca2_id === entry.id)
         : section === 'clas' ? entries.filter((e) => clanIds(e).includes(entry.id)) : [];
@@ -240,8 +242,8 @@ export async function content(ctx) {
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
-      races: entries.filter((e) => e.kind === 'racas'), elements: entries.filter((e) => e.kind === 'magia'), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
-      powers: entries.filter((e) => e.kind === section),
+      races: entries.filter((e) => e.kind === 'racas'), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
+      powers: isPrimordial(row) ? null : entries.filter((e) => e.kind === section && !isPrimordial(e)),
       // Raça metamorfa pede uma segunda imagem já na criação.
       morphs: PEOPLE.includes(section) ? (raceId, second) => canTransform({ race_id: raceId, sheet: { ...row?.sheet, raca2_id: second ?? row?.sheet?.raca2_id } }, byId) : null,
       altImage: row && url(row.alt_image_path),
@@ -384,6 +386,12 @@ export async function content(ctx) {
     click('[data-child]', (el) => { const parent = abilities.find((a) => a.id === el.dataset.child); editAbility(null, { entry_id: parent.entry_id, category: parent.category, parent_id: parent.id, tag: 'tecnica' }); });
     click('[data-new-sub]', (el) => form(root, refresh, { table: 'entries', row: null, targets, title: `Novo elemento dentro de ${byId[el.dataset.newSub].name}`,
       defaults: { rpg_id: found.id, kind: 'magia', sheet: { origem_id: el.dataset.newSub, origem_tipo: 'subdivisao' } }, owner: can.seesHidden, selects: [], done: refresh }));
+    root.querySelectorAll('[data-primordial]').forEach((el) => {
+      const create = () => form(root, refresh, { table: 'entries', row: null, targets, title: 'Elemento Primordial',
+        defaults: { rpg_id: found.id, kind: 'magia', name: 'Primordial', sheet: { primordial: '1' } }, owner: can.seesHidden, selects: [], done: refresh });
+      el.onclick = create;
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); create(); } };
+    });
     click('[data-branch]', (el) => { branch = el.dataset.branch; refresh(); });
     click('[data-new-power]', (el) => form(root, refresh, { table: 'entries', row: null, targets, title: el.dataset.newPower === 'magia' ? 'Novo elemento' : `Novo: ${findSection(el.dataset.newPower)[1]}`,
       defaults: { rpg_id: found.id, kind: el.dataset.newPower }, owner: can.seesHidden, selects: [], done: (id) => { location.hash = `#/rpg/${found.id}/${el.dataset.newPower}/${id}`; } }));
@@ -491,7 +499,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
-    <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name)}"></label>
+    <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name ?? defaults.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
       `<option value="${esc(v)}" ${v === ((key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}

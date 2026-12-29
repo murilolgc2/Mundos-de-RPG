@@ -175,9 +175,11 @@ export const POWERS = {
 };
 // Graus de complexidade de um elemento.
 export const GRADES = Array.from({ length: 10 }, (_, i) => String(i + 1));
+// O Primordial fica no centro da runa: não entra nas órbitas e o que nasce dele serve a todos.
+export const isPrimordial = (e) => e?.kind === 'magia' && e.sheet?.primordial === '1';
 // Elementos na runa: um pode estar dentro de outro.
 export function elementTree(entries) {
-  const elements = entries.filter((e) => e.kind === 'magia');
+  const elements = entries.filter((e) => e.kind === 'magia' && !isPrimordial(e));
   const ids = new Set(elements.map((e) => e.id));
   const nodes = elements.map((e) => ({ id: e.id, name: e.name, entry: e, row: e, up: ids.has(e.sheet?.origem_id) ? e.sheet.origem_id : null }));
   const seen = new Set();

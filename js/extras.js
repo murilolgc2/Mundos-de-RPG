@@ -2,7 +2,7 @@
 import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
-import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS } from './lib.js';
+import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS, isPrimordial } from './lib.js';
 import { saveEntry } from './vitals.js';
 import { leaderProblem, elementRule, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
@@ -24,7 +24,7 @@ export function editLinks(root, entry, entries, manager, done) {
   const unseenClans = mine.filter((id) => !byId[id]);
   const unseenAfils = joined.filter((a) => !byId[a.id]);
   // A raça diz quais e quantos elementos se escolhe; o mestre ou adm pode dar outros por fora.
-  const magics = entries.filter((e) => e.kind === 'magia');
+  const magics = entries.filter((e) => e.kind === 'magia' && !isPrimordial(e));
   const elements = entry.sheet?.elementos ?? [];
   const unseenElements = elements.filter((id) => !magics.some((m) => m.id === id));
   const rule = elementRule(entry, byId);

@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.31.0', date: '2026-12-29', title: 'Elemento Primordial', changes: [
+    'O centro da runa agora é o elemento Primordial.',
+    'As técnicas primordiais aparecem em todos os elementos.'] },
   {
     version: '0.30.0', date: '2026-12-29', title: 'Arcanos, feitiços e elementos das raças',
     changes: ['Os elementos ganharam a aba Arcanos, com a runa e o grau de complexidade (1 a 10). Elemento não tem tipo nem conta como magia aprendida.',
