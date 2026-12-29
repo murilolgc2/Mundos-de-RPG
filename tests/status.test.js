@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statsOf, heightRange, formRange, heightProblem, heightText, levelText } from '../js/rules.js';
+import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted } from '../js/rules.js';
 
 const race = (id, sheet) => [id, { id, sheet }];
 const byId = Object.fromEntries([
@@ -45,4 +45,32 @@ test('avisos e textos', () => {
   assert.equal(levelText(0), '[0] Nenhuma');
   assert.equal(levelText(5), '[5] Insano');
   assert.equal(levelText(null), '—');
+});
+
+test('os níveis vão até 10, Lendário', () => {
+  assert.deepEqual([6, 7, 8, 9, 10].map(levelText), ['[6] Excepcional', '[7] Extraordinário', '[8] Sobre-humano', '[9] Épico', '[10] Lendário']);
+});
+test('a forma da raça usa o bônus da raça; a forma extra usa o da habilidade', () => {
+  const races = { lobo: { id: 'lobo', sheet: { transforma: '1', bn_forca: '2', bn_magia: '1' } }, urso: { id: 'urso', sheet: { transforma: '1', bn_forca: '3' } }, homem: { id: 'homem', sheet: { bn_forca: '9' } } };
+  const fera = { bonus: { velocidade: 2 } };
+  const titan = { bonus: { forca: 4 } };
+  const wolf = { race_id: 'lobo' };
+  assert.deepEqual(formBonus(wolf, races, 0, [], [titan]), {});
+  assert.deepEqual(formBonus(wolf, races, 1, [], [titan]), { forca: 2, magia: 1 });
+  // A habilidade que vem com a raça soma na forma da raça.
+  assert.deepEqual(formBonus(wolf, races, 1, [fera], []), { forca: 2, magia: 1, velocidade: 2 });
+  assert.deepEqual(formBonus(wolf, races, 2, [], [titan]), { forca: 4 });
+  // Híbrido: o melhor das duas em cada status.
+  assert.deepEqual(formBonus({ race_id: 'lobo', sheet: { raca2_id: 'urso' } }, races, 1, [], []), { forca: 3, magia: 1 });
+  // Raça que não transforma não dá bônus; a forma vem só da habilidade.
+  assert.deepEqual(formBonus({ race_id: 'homem' }, races, 1, [], [titan]), { forca: 4 });
+  // Formas postas à mão além do que há seguem a última fonte.
+  assert.deepEqual(formBonus(wolf, races, 3, [], []), { forca: 2, magia: 1 });
+  assert.deepEqual(formBonus({ race_id: 'homem' }, races, 3, [], [fera, titan]), { forca: 4 });
+});
+test('o status transformado soma o bônus e para no 10', () => {
+  assert.equal(boosted(4, 3), 7);
+  assert.equal(boosted(9, 5), 10);
+  assert.equal(boosted(null, 2), 2);
+  assert.equal(boosted(null, 0), null);
 });

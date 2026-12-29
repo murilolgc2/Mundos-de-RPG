@@ -273,3 +273,4 @@ form.with-side>.actions [data-save]{order:-1}
 .blocks>section.paper.element{padding:1rem 1.25rem}
 .place>h2{margin:.5rem 0}.place .place{margin-left:.4rem;padding-left:1rem;border-left:2px solid var(--brass)}
 .status{border-collapse:collapse;margin:.6rem auto;font-size:.95em;width:auto}.status th,.status td{padding:.15rem .7rem;text-align:left;border-bottom:1px solid color-mix(in srgb,var(--brass) 45%,transparent)}.form-about{font-style:italic;white-space:pre-line}
+.status .plus{color:#1f6b45;font-weight:700}

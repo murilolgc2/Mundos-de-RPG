@@ -2,7 +2,7 @@ import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds } from './lib.js';
-import { SEXES, raceRules, ageText, leaderProblem, STATS, LEVELS, levelText, statsOf, heightRange, heightProblem, heightText, rangeText } from './rules.js';
+import { SEXES, raceRules, ageText, leaderProblem, STATS, LEVELS, levelText, boosted, statsOf, heightRange, heightProblem, heightText, rangeText } from './rules.js';
 
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const sexLabel = (v) => SEXES.find((s) => s[0] === v)?.[1];
@@ -10,7 +10,7 @@ const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v
 const racesOf = (entry) => [entry.race_id, entry.sheet?.raca2_id];
 
 // Linha "Estado, Idade, Sexo" mostrada na ficha de personagens e NPCs.
-export function vitalsHtml(entry, byId, title, form = 0) {
+export function vitalsHtml(entry, byId, title, form = 0, bonus = {}) {
   const data = entry.sheet ?? {};
   // Transformado, a altura e a descrição são as da forma.
   const height = form ? data.formas_altura?.[form - 1] : data.altura;
@@ -18,15 +18,18 @@ export function vitalsHtml(entry, byId, title, form = 0) {
   const immortal = raceRules(racesOf(entry), byId).immortal || (entry.kind === 'npcs' && data.imortal === '1');
   const items = [['Estado', STATES[data.estado]], ['Idade', ageText(data.idade, immortal)], ['Sexo', sexLabel(data.sexo)], ['Altura', heightText(height)]].filter(([, v]) => v);
   const line = items.length || title ? `<p class="state">${title ? `<span class="rank">${title}</span>` : ''}${items.map(([k, v]) => `<span>${k}: <strong>${esc(v)}</strong></span>`).join('')}</p>` : '';
-  const inner = `${about ? `<p class="form-about">${esc(about)}</p>` : ''}${line}${statsHtml(entry, byId)}`;
+  const inner = `${about ? `<p class="form-about">${esc(about)}</p>` : ''}${line}${statsHtml(entry, byId, bonus)}`;
   return inner && `<div class="vitals">${inner}</div>`;
 }
 
-function statsHtml(entry, byId) {
+// Transformado, aparece mais uma coluna com o atual somado ao bônus da forma.
+function statsHtml(entry, byId, bonus) {
   const stats = statsOf(entry, byId);
-  if (!Object.values(stats).some((s) => s.now !== null)) return '';
-  return `<table class="status"><thead><tr><th>Status</th><th>Base</th><th>Atual</th></tr></thead><tbody>${
-    STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key].base)}</td><td><strong>${levelText(stats[key].now)}</strong></td></tr>`).join('')}</tbody></table>`;
+  const plus = STATS.some(([key]) => bonus[key]);
+  if (!plus && !Object.values(stats).some((s) => s.now !== null)) return '';
+  const morphed = (key) => `<td><strong>${levelText(boosted(stats[key].now, bonus[key]))}</strong>${bonus[key] ? ` <span class="plus">+${bonus[key]}</span>` : ''}</td>`;
+  return `<table class="status"><thead><tr><th>Status</th><th>Base</th><th>Atual</th>${plus ? '<th>Na forma</th>' : ''}</tr></thead><tbody>${
+    STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key].base)}</td><td><strong>${levelText(stats[key].now)}</strong></td>${plus ? morphed(key) : ''}</tr>`).join('')}</tbody></table>`;
 }
 
 export function vitalsFields(entry) {

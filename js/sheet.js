@@ -24,7 +24,7 @@ ICONS.artefato2 = ICONS.artefato;
 const COUNTERS = [['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
 // ref(ficha) devolve o link (ou o nome travado, se oculta). view troca título e imagem na transformação.
-export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form }) {
+export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form, bonus }) {
   const data = entry.sheet ?? {};
   const card = (c) => `<section class="trait">${ICONS[c.key]}<div><h2>${c.label}</h2>
     ${c.name ? `<strong>${c.link ? ref(c.link) : esc(c.name)}</strong>` : ''}
@@ -40,7 +40,7 @@ export function sheetHtml(entry, picture, byId, ref, title, { name, heading, for
       <div class="side-l">${left.map(card).join('')}</div>
       <div class="figure">${picture}</div>
       <div class="side-r">${right.map(card).join('')}</div>
-      ${vitalsHtml(entry, byId, title, form)}
+      ${vitalsHtml(entry, byId, title, form, bonus)}
     </div>
     ${stats.length ? `<dl class="paper stats">${stats.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(data[key])}</dd></div>`).join('')}</dl>` : ''}
     ${bag.length || extra.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${extra.map((e) => `<li>${ref(e)}</li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;

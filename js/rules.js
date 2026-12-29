@@ -175,7 +175,12 @@ export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
 
 // ---------- status e altura ----------
 export const STATS = [['forca', 'Força'], ['velocidade', 'Velocidade'], ['inteligencia', 'Inteligência'], ['resistencia', 'Resistência'], ['magia', 'Magia']];
-export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano'];
+export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano', 'Excepcional', 'Extraordinário', 'Sobre-humano', 'Épico', 'Lendário'];
+export const MAX_LEVEL = LEVELS.length - 1;
+// A raça nasce no máximo em Insano; o que passa disso vem de treino ou de outra forma.
+export const BASE_LEVELS = LEVELS.slice(0, 6);
+export const boosted = (now, plus) => (plus ? Math.min(MAX_LEVEL, (now ?? 0) + plus) : now);
+export const bonusText = (bonus = {}) => STATS.filter(([k]) => bonus[k]).map(([k, label]) => `${label} +${bonus[k]}`).join(', ');
 export const levelText = (n) => (n === null ? '—' : `[${n}] ${LEVELS[n]}`);
 const filled = (v) => String(v ?? '') !== '';
 
@@ -206,6 +211,24 @@ export const heightRange = (entry, byId) => span(raceValues(entry, byId, 'altura
 export function formRange(entry, byId, abilities) {
   const pick = (end) => [...raceValues(entry, byId, `forma_altura_${end}`), ...abilities.map((a) => a[`altura_${end}`]).filter(filled).map(Number)];
   return span(pick('min'), pick('max'));
+}
+
+// Bônus que a raça dá transformada (no híbrido, o melhor das duas). Só raça que transforma.
+export function raceBonus(entry, byId) {
+  return Object.fromEntries(STATS.map(([key]) => [key, Math.max(0, ...[entry.race_id, entry.sheet?.raca2_id]
+    .filter((id) => raceForms({ race_id: id }, byId) > 1).map((id) => raceValue(id, byId, `bn_${key}`) ?? 0))]).filter(([, v]) => v));
+}
+const addBonus = (list) => list.reduce((sum, bonus) => {
+  for (const [key, value] of Object.entries(bonus ?? {})) if (value) sum[key] = (sum[key] ?? 0) + Number(value);
+  return sum;
+}, {});
+// Bônus da forma escolhida (0 é a normal). As primeiras formas são as da raça, com as habilidades que
+// vêm dela; cada uma a mais é de uma habilidade de transformação própria, na ordem.
+export function formBonus(entry, byId, form, granted, own) {
+  if (!form) return {};
+  const fromRace = raceForms(entry, byId) - 1;
+  if (form <= fromRace || !own.length) return fromRace ? addBonus([raceBonus(entry, byId), ...granted.map((a) => a.bonus)]) : {};
+  return addBonus([own[Math.min(form - fromRace, own.length) - 1].bonus]);
 }
 
 export const heightText = (cm) => (filled(cm) ? `${(Number(cm) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m` : '');

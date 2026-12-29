@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.39.0', date: '2026-12-29', title: 'Status até 10 e bônus de transformação', changes: [
+    'Os níveis de status vão até 10: Excepcional, Extraordinário, Sobre-humano, Épico e Lendário.',
+    'Raças que transformam e habilidades de transformação podem dar status a mais.',
+    'Na forma transformada, a ficha mostra o status somado, até o limite de 10.'] },
   { version: '0.38.0', date: '2026-12-29', title: 'Altura e status', changes: [
     'As raças têm status base (Força, Velocidade, Inteligência, Resistência e Magia, de 0 a 5) e altura mínima e máxima.',
     'Personagens e NPCs mostram o status base da raça ao lado do atual. O híbrido fica com o melhor das duas.',

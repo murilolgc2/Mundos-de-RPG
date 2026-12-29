@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, levelText, heightRange, formRange, rangeText, raceStats } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -34,7 +34,7 @@ const abilityList = (list, url, canEdit, targets, names = {}, note = () => '') =
   : `<li style="margin-left:${Math.min(a.depth, 4) * 22}px">
   <div class="thumb">${thumb(url(a.image_path), a.name, a.crop)}</div>
   <div><strong>${esc(a.name)}</strong> <span class="tag ${slug(a.type)}">${a.type}</span>${tagName(a) ? ` <span class="tag">${tagName(a)}</span>` : ''}${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${elementName(a, targets) ? ` <span class="tag">${esc(elementName(a, targets))}</span>` : ''}${names[a.parent_id] ? ` <span class="tag">de ${esc(names[a.parent_id])}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
-  <p>${linkify(esc(a.description), targets)}</p>${note(a)}</div>
+  <p>${linkify(esc(a.description), targets)}</p>${a.type === 'Transformação' && bonusText(a.bonus) ? `<p class="muted">Transformado: ${bonusText(a.bonus)}</p>` : ''}${note(a)}</div>
   ${canEdit(a) ? `<div class="row">${holds(a) ? `<button class="ghost" data-child="${a.id}">+ Dentro</button>` : ''}<button class="ghost" data-ability="${a.id}">Editar</button></div>` : ''}</li>`).join('')}</ul>`
   : '<p class="muted">Nenhuma habilidade ainda.</p>';
 
@@ -137,9 +137,11 @@ export async function content(ctx) {
       const player = section === 'personagens';
       const editable = can.edit(entry);
       transforms = person ? abilities.filter((a) => a.type === 'Transformação' && (automatic(a) || picked.has(a.id))) : [];
-      const gifts = transforms.filter((a) => !fromRace.has(a.id)).length;
+      const own = transforms.filter((a) => !fromRace.has(a.id));
+      const gifts = own.length;
       const count = person ? formCount(entry, byId, gifts) : 1;
       const form = Math.min(shownForm.get(entry.id) ?? 0, count - 1);
+      const bonus = person ? formBonus(entry, byId, form, transforms.filter((a) => fromRace.has(a.id)), own) : {};
       const formTitle = (i) => i === 1 ? entry.sheet?.transf_titulo : i > 1 ? entry.sheet?.formas_titulos?.[i - 2] : '';
       const formImage = (i) => i === 1 ? entry.alt_image_path : i > 1 ? entry.form_images?.[i - 2] : null;
       const image = url(formImage(form)) || url(entry.image_path);
@@ -218,9 +220,9 @@ export async function content(ctx) {
       html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
-        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form })}
+        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${chapters}${events}${traits}</article>`
-        : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
+        : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
           <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
@@ -469,7 +471,8 @@ function raceInfo(race, byId) {
   const stats = raceStats(race.id, byId);
   const status = Object.values(stats).some((v) => v !== null) ? `<table class="status"><thead><tr><th>Status</th><th>Base</th></tr></thead><tbody>${
     STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key])}</td></tr>`).join('')}</tbody></table>` : '';
-  return `${height ? `<p><strong><em>Altura:</em></strong> ${height}</p>` : ''}${morphed ? `<p><strong><em>Altura transformada:</em></strong> ${morphed}</p>` : ''}${status}<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>${data.transforma === '1' ? `<p><strong><em>Formas:</em></strong> ${Number(data.formas) || 2}</p>` : ''}${picks}`;
+  const plus = bonusText(raceBonus({ race_id: race.id }, byId));
+  return `${plus ? `<p><strong><em>Bônus transformado:</em></strong> ${plus}</p>` : ''}${height ? `<p><strong><em>Altura:</em></strong> ${height}</p>` : ''}${morphed ? `<p><strong><em>Altura transformada:</em></strong> ${morphed}</p>` : ''}${status}<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>${data.transforma === '1' ? `<p><strong><em>Formas:</em></strong> ${Number(data.formas) || 2}</p>` : ''}${picks}`;
 }
 // Uma raça não pode vir dela mesma nem de quem veio dela.
 const descends = (race, id, byId, seen = new Set()) => !!race && !seen.has(race.id) && seen.add(race.id)
@@ -490,13 +493,15 @@ const raceFields = (data = {}, races = [], selfId, elements = []) => `${originFi
   <label>Altura máxima (cm)<input name="altura_max" type="number" min="1" step="1" value="${esc(data.altura_max)}"></label>
   <label>Altura mínima transformada (cm)<input name="forma_altura_min" type="number" min="1" step="1" value="${esc(data.forma_altura_min)}"></label>
   <label>Altura máxima transformada (cm)<input name="forma_altura_max" type="number" min="1" step="1" value="${esc(data.forma_altura_max)}"></label>
-  <fieldset><legend>Status base</legend>${STATS.map(([key, label]) => `<label>${label}<select name="st_${key}"><option value="">Não definido</option>${LEVELS.map((_, i) => `<option value="${i}" ${String(i) === String(data[`st_${key}`] ?? '') ? 'selected' : ''}>${levelText(i)}</option>`).join('')}</select></label>`).join('')}</fieldset>
+  <fieldset><legend>Status a mais quando transformada</legend>${STATS.map(([key, label]) => bonusSelect(`bn_${key}`, label, data[`bn_${key}`])).join('')}</fieldset>
+  <fieldset><legend>Status base</legend>${STATS.map(([key, label]) => `<label>${label}<select name="st_${key}"><option value="">Não definido</option>${BASE_LEVELS.map((_, i) => `<option value="${i}" ${String(i) === String(data[`st_${key}`] ?? '') ? 'selected' : ''}>${levelText(i)}</option>`).join('')}</select></label>`).join('')}</fieldset>
   <label class="check"><input type="checkbox" name="imortal" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}
   ${elementFields(data, elements)}</fieldset>`;
 
-const RACE_NUMBERS = ['altura_min', 'altura_max', 'forma_altura_min', 'forma_altura_max', ...STATS.map(([k]) => `st_${k}`)];
+const RACE_NUMBERS = ['altura_min', 'altura_max', 'forma_altura_min', 'forma_altura_max', ...STATS.map(([k]) => `st_${k}`), ...STATS.map(([k]) => `bn_${k}`)];
+const bonusSelect = (name, label, current) => `<label>${label}<select name="${name}"><option value="">Sem bônus</option>${LEVELS.slice(1).map((_, i) => `<option value="${i + 1}" ${String(i + 1) === String(current ?? '') ? 'selected' : ''}>+${i + 1}</option>`).join('')}</select></label>`;
 // Mínimo e máximo de altura precisam ser inteiros e estar na ordem.
 const backwards = (el, low, high) => {
   const [a, b] = [el.elements[low], el.elements[high]];
@@ -593,7 +598,8 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${cropFields()}
     ${table === 'abilities' ? `<fieldset data-height hidden><legend>Altura transformada (vazio não limita)</legend>
       <label>Mínima (cm)<input name="altura_min" type="number" min="1" step="1" value="${esc(row?.altura_min)}"></label>
-      <label>Máxima (cm)<input name="altura_max" type="number" min="1" step="1" value="${esc(row?.altura_max)}"></label></fieldset>` : ''}
+      <label>Máxima (cm)<input name="altura_max" type="number" min="1" step="1" value="${esc(row?.altura_max)}"></label></fieldset>
+      <fieldset data-bonus hidden><legend>Status a mais quando transformado</legend>${STATS.map(([key, label]) => bonusSelect(`bn_${key}`, label, row?.bonus?.[key])).join('')}</fieldset>` : ''}
     ${links ? `<fieldset data-links-field hidden><legend>Raças e personagens que têm esta habilidade</legend>${links.list.map((e) => `<label class="check"><input type="checkbox" name="link" value="${e.id}" ${links.checked.has(e.id) ? 'checked' : ''}> ${esc(e.name)} <small class="muted">${originLabel(e.kind, e)}</small></label>`).join('') || '<p class="muted">Nada para ligar ainda.</p>'}</fieldset>` : ''}
     ${morphs ? `<label data-morph hidden>${row?.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada (raça metamorfa)'}<input name="alt_image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${altImage ? `<img class="alt-preview" src="${esc(altImage)}" alt="">` : ''}</label>` : ''}
     ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
@@ -609,7 +615,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   arrange?.(el);
   const heights = el.querySelector('[data-height]');
   if (heights) {
-    const shown = () => { heights.hidden = el.elements.type.value !== 'Transformação'; };
+    const shown = () => { heights.hidden = el.querySelector('[data-bonus]').hidden = el.elements.type.value !== 'Transformação'; };
     el.elements.type.addEventListener('change', shown);
     shown();
   }
@@ -671,6 +677,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       const bad = shown && backwards(el, 'altura_min', 'altura_max');
       if (bad) return toast(bad);
       for (const k of ['altura_min', 'altura_max']) values[k] = shown && el.elements[k].value ? Number(el.elements[k].value) : null;
+      values.bonus = Object.fromEntries(STATS.map(([k]) => [k, shown ? Number(el.elements[`bn_${k}`].value) : 0]).filter(([, v]) => v));
     }
     const invalid = check?.(values, el);
     if (invalid) return toast(invalid);
