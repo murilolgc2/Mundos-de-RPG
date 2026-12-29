@@ -58,6 +58,12 @@ function livingRelative(rows, from, leaders, byId) {
   return [...seen].some((id) => byId[id] && !dead(byId[id]) && !leaders.some((p) => p.id === id));
 }
 
+// A pessoa é da raça superior? Vale a própria, uma evolução ou subdivisão dela e qualquer uma das duas do híbrido.
+function ofRace(person, raceId, byId) {
+  const from = (id, seen = new Set()) => !!id && !seen.has(id) && !!seen.add(id) && (id === raceId || from(byId[id]?.sheet?.origem_id, seen));
+  return from(person.race_id) || from(person.sheet?.raca2_id);
+}
+
 // Título de cada um dentro do seu clã ou família: { id: título }.
 export function leadership(people, rows, clans) {
   const edges = parentEdges(rows);
@@ -78,11 +84,21 @@ export function leadership(people, rows, clans) {
     const last = alive.length ? alive : leaders.filter((p) => !leaders.some((o) => o !== p && reach(edges, o.id).has(p.id)));
     const childrenOf = (list) => [...new Set(list.filter((e) => last.some((p) => p.id === e.parent)).map((e) => e.child))]
       .map((id) => byId[id]).filter((p) => p && !dead(p) && !alive.includes(p));
+    const { raca_superior: race, linhagem_real: royal } = clans[clanId]?.sheet ?? {};
+    // Descendentes de sangue da linhagem real, com a distância em gerações.
+    const line = royal ? reach(bloodEdges(rows).filter((e) => !e.adopted), royal, 'parent', 'child') : null;
+    line?.delete(royal);
+    const fits = (p) => eligible(p.sheet?.sexo, REQUIRED[clans[clanId]?.succession]) && (!race || ofRace(p, race, clans)) && (!line || line.has(p.id));
+    const age = (p) => Number(p.sheet?.idade) || -1;
     let candidates = childrenOf(edges);
     // A criação só herda quando não sobra ninguém vivo na linhagem de sangue do líder.
     if (!candidates.length && !livingRelative(rows, last, leaders, byId)) candidates = childrenOf(creationEdges(rows));
-    const heirs = candidates.filter((p) => eligible(p.sheet?.sexo, REQUIRED[clans[clanId]?.succession]))
-      .sort((a, b) => (Number(b.sheet?.idade) || -1) - (Number(a.sheet?.idade) || -1));
+    let heirs = candidates.filter(fits).sort((a, b) => age(b) - age(a));
+    // Nenhum filho do líder serve: a vez passa aos outros descendentes da linhagem que são do grupo.
+    if (!heirs.length && line) {
+      heirs = [...line.keys()].map((id) => byId[id]).filter((p) => p && !dead(p) && !alive.includes(p) && clanIds(p).includes(clanId) && fits(p))
+        .sort((a, b) => line.get(a.id).d - line.get(b.id).d || age(b) - age(a));
+    }
     heirs.forEach((p, i) => { titles[p.id] = i ? `${i + 1}º na sucessão` : gendered(p, 'Sucessor', 'Sucessora', 'Sucessor(a)'); });
   }
   return titles;

@@ -147,7 +147,7 @@ export async function content(ctx) {
         const parent = race.sheet?.origem_tipo === 'subdivisao' && byId[race.sheet.origem_id];
         return `<p><strong><em>Raça:</em></strong> ${link(parent || race)}</p>${parent ? `<p class="subrace">${link(race)}${race.description ? `: ${esc(summary(excerpt(plain(race.description, targets))))}` : ''}</p>` : ''}`;
       }).join('');
-      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>` : ''}${section === 'npcs' ? `${races}
+      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
         ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
@@ -242,7 +242,7 @@ export async function content(ctx) {
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
       defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
-      races: entries.filter((e) => e.kind === 'racas'), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
+      races: entries.filter((e) => e.kind === 'racas'), people: entries.filter((e) => PEOPLE.includes(e.kind)), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
       powers: isPrimordial(row) ? null : entries.filter((e) => e.kind === section && !isPrimordial(e)),
       // Raça metamorfa pede uma segunda imagem já na criação.
       morphs: PEOPLE.includes(section) ? (raceId, second) => canTransform({ race_id: raceId, sheet: { ...row?.sheet, raca2_id: second ?? row?.sheet?.raca2_id } }, byId) : null,
@@ -460,6 +460,16 @@ const powerField = (row, list, power) => {
   return `<label>Faz parte de<select name="parte_de"><option value="">Nenhuma: é ${power.top.toLowerCase()}</option>${tops.map((e) => `<option value="${e.id}" ${e.id === current ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}${lost}</select></label>`;
 };
 
+// Quem pode entrar na lista de sucessão deste clã ou família.
+function successionFields(row, races = [], people = []) {
+  const field = (name, label, empty, list, current) => `<label>${label}<select name="${name}"><option value="">${empty}</option>${
+    list.map((e) => `<option value="${e.id}" ${e.id === current ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}${
+    current && !list.some((e) => e.id === current) ? `<option value="${current}" selected>Ficha oculta</option>` : ''}</select></label>`;
+  return `<fieldset><legend>Regras da sucessão</legend>
+    ${field('raca_superior', 'Raça superior (só ela entra na sucessão)', 'Nenhuma', races, row?.sheet?.raca_superior)}
+    ${field('linhagem_real', 'Linhagem real (só descendentes diretos de)', 'Nenhuma', people, row?.sheet?.linhagem_real)}</fieldset>`;
+}
+
 // Um local não pode ficar dentro dele mesmo nem de um lugar que está dentro dele.
 const inside = (place, id, byId, seen = new Set()) => !!place && !seen.has(place.id) && seen.add(place.id)
   && (place.id === id || inside(byId[place.sheet?.dentro_id], id, byId, seen));
@@ -495,7 +505,7 @@ function readEvent(el, calendar) {
 }
 
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -504,6 +514,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       `<option value="${esc(v)}" ${v === ((key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
+    ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
     ${table === 'entries' && defaults.kind === 'magia' ? gradeField(row?.sheet?.grau) : ''}
     ${table === 'entries' && powers && POWERS[defaults.kind]?.sub ? powerField(row, powers, POWERS[defaults.kind]) : ''}
     ${table === 'entries' && defaults.kind === 'eventos' ? whenFields(row, events, calendar) : ''}
@@ -563,6 +574,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
         // Elemento oculto de quem edita continua marcado.
         elementos_opcoes: [...[...el.querySelectorAll('[name=elemento]:checked')].map((c) => c.value), ...(row?.sheet?.elementos_opcoes ?? []).filter((id) => !elements.some((e) => e.id === id))] };
     }
+    if (table === 'entries' && defaults.kind === 'clas') values.sheet = { ...(row?.sheet ?? {}), raca_superior: el.elements.raca_superior.value, linhagem_real: el.elements.linhagem_real.value };
     if (table === 'entries' && defaults.kind === 'localizacao') values.sheet = { ...(row?.sheet ?? {}), dentro_id: el.elements.dentro_id.value };
     if (table === 'entries' && defaults.kind === 'eventos') {
       const when = readEvent(el, calendar);

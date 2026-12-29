@@ -55,3 +55,24 @@ test('patriarcado, matriarcado e realeza', () => {
   assert.equal(leaderProblem({ lideranca: 'chefe', sexo: 'f' }, { succession: 'realeza' }), '');
   assert.equal(leaderProblem({ sexo: 'f' }, { succession: 'patriarcado' }), '');
 });
+
+test('raça superior e linhagem real limitam a lista de sucessão', () => {
+  const p = (id, extra = {}, race) => ({ id, clan_id: 'c', race_id: race, sheet: { sexo: 'm', ...extra } });
+  const r = (person_id, relative_id, adopted = false) => ({ person_id, role: 'pai', relative_id, adopted });
+  const people = [p('rei', { estado: 'morto' }, 'elfo'), p('chefe', { lideranca: 'chefe' }, 'humano'), p('a', { idade: '30' }, 'humano'),
+    p('b', { idade: '20' }, 'alto'), p('h', { idade: '10', raca2_id: 'elfo' }, 'humano'), p('adotado', { idade: '40' }, 'elfo'), p('primo', { idade: '25' }, 'elfo')];
+  const rows = [r('chefe', 'rei'), r('a', 'chefe'), r('b', 'chefe'), r('h', 'chefe'), r('adotado', 'chefe', true), r('primo', 'rei')];
+  const heirs = (sheet) => {
+    const t = leadership(people, rows, { c: { id: 'c', sheet }, alto: { id: 'alto', sheet: { origem_id: 'elfo' } } });
+    delete t.chefe;
+    return Object.keys(t).sort((x, y) => (parseInt(t[x], 10) || 1) - (parseInt(t[y], 10) || 1));
+  };
+  assert.deepEqual(heirs({}), ['adotado', 'a', 'b', 'h']);
+  // Só a raça escolhida, com as subdivisões dela e os híbridos.
+  assert.deepEqual(heirs({ raca_superior: 'elfo' }), ['adotado', 'b', 'h']);
+  // Só quem descende da pessoa, por sangue.
+  assert.deepEqual(heirs({ linhagem_real: 'chefe' }), ['a', 'b', 'h']);
+  // Sem filho do chefe que sirva, a lista passa aos outros descendentes da linhagem.
+  assert.deepEqual(heirs({ linhagem_real: 'rei', raca_superior: 'humano' }), ['a', 'h']);
+  assert.deepEqual(heirs({ linhagem_real: 'primo' }), []);
+});

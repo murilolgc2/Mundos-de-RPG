@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.33.0', date: '2026-12-29', title: 'Raça superior e linhagem real', changes: [
+    'Cada família ou clã pode ter uma raça superior: só ela entra na lista de sucessão.',
+    'Também pode ter uma linhagem real: só descendentes diretos da pessoa escolhida entram na sucessão.'] },
   { version: '0.32.0', date: '2026-12-29', title: 'Família de casamento e buscas', changes: [
     'A ficha do personagem não tem mais nível nem XP.',
     'A árvore ganhou viúvo, sogro, ex-sogro, cunhado e ex-cunhado. Sogros, genros, noras e cunhados também aparecem sozinhos a partir dos casais.',
