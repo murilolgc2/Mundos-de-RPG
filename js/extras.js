@@ -19,7 +19,9 @@ export function editLinks(root, entry, entries, manager, done) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const clans = entries.filter((e) => e.kind === 'clas');
   const groups = entries.filter((e) => e.kind === 'afiliacoes');
-  const mine = clanIds(entry);
+  // Os herdados dos pais não são marcados nem gravados aqui.
+  const born = entry.born ?? [];
+  const mine = clanIds({ ...entry, born: [] });
   const joined = affiliations(entry);
   const unseenClans = mine.filter((id) => !byId[id]);
   const unseenAfils = joined.filter((a) => !byId[a.id]);
@@ -45,7 +47,8 @@ export function editLinks(root, entry, entries, manager, done) {
   const myPets = petIds(entry);
   const unseenPets = myPets.filter((id) => !beasts.some((b) => b.id === id));
   const dialog = openDialog(root, `<form><h2>Famílias, clãs, pets e vínculos</h2>
-    <fieldset><legend>Clãs e famílias</legend>${clans.map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
+    ${born.length ? `<p class="muted">Por nascimento: ${born.map((id) => esc(byId[id]?.name ?? 'Ficha oculta')).join(', ')}.</p>` : ''}
+    <fieldset><legend>Clãs e famílias</legend>${clans.filter((c) => !born.includes(c.id)).map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">${born.length ? 'Nenhum outro.' : 'Nada cadastrado ainda.'}</p>'}</fieldset>
     <label>Clã que aparece antes do nome<select name="nome_cla"></select></label>
     <label>Família que aparece depois do nome<select name="nome_familia"></select></label>
     <fieldset><legend>Pets</legend>${beasts.map((b) => check('pet', b.id, myPets.includes(b.id), esc(b.name))).join('') || '<p class="muted">Cadastre os pets no Bestiário.</p>'}</fieldset>
@@ -58,7 +61,7 @@ export function editLinks(root, entry, entries, manager, done) {
     const nomeCla = el.elements.nome_cla.value;
     const nomeFamilia = el.elements.nome_familia.value;
     // O primeiro da lista é o principal: é nele que valem chefia e sucessão.
-    const main = nomeCla || nomeFamilia || picked[0] || null;
+    const main = [nomeCla, nomeFamilia].find((id) => picked.includes(id)) || picked[0] || null;
     const afils = [...chosenOf(el, 'afil').map((id) => ({ id, cargo: el.elements[`cargo_${id}`].value.trim() })), ...unseenAfils];
     const problem = main !== entry.clan_id && main ? leaderProblem(entry.sheet, byId[main]) : '';
     if (problem) { toast(problem); return false; }
@@ -82,7 +85,7 @@ export function editLinks(root, entry, entries, manager, done) {
   const form = dialog.querySelector('form');
   const chosen = { nome_cla: entry.sheet?.nome_cla ?? '', nome_familia: entry.sheet?.nome_familia ?? '' };
   const paint = () => {
-    const picked = chosenOf(form, 'clan').map((id) => byId[id]);
+    const picked = [...chosenOf(form, 'clan'), ...born].map((id) => byId[id]).filter(Boolean);
     for (const [field, type] of [['nome_cla', 'cla'], ['nome_familia', 'familia']]) {
       const list = picked.filter((c) => clanType(c) === type);
       const value = list.some((c) => c.id === chosen[field]) ? chosen[field] : list[0]?.id ?? '';

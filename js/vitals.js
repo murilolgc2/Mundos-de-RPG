@@ -49,7 +49,7 @@ export function bindVitals(form, entry, byId) {
     const immortal = form.elements.imortal?.checked;
     if (form.elements.idade.validity.badInput || (age && (Number(age) < 0 || !Number.isInteger(Number(age))))) return 'A idade precisa ser um número inteiro.';
     if (age && max && !immortal && Number(age) > max) return `A idade passa do máximo da raça (${max} anos).`;
-    const clan = byId[form.elements.clan_id ? form.elements.clan_id.value : entry.clan_id];
+    const clan = byId[form.elements.clan_id ? form.elements.clan_id.value : entry.clan_id ?? entry.born?.[0]];
     return leaderProblem({ lideranca: form.elements.lideranca.value, sexo: form.elements.sexo.value, estado: form.elements.estado.value }, clan);
   };
 }

@@ -89,8 +89,9 @@ export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
 export const clanType = (entry) => entry.clan_type || 'cla';
 // Seções em que cada ficha tem um tipo: coluna, opções e valor atual.
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
+// born são os clãs herdados dos pais: calculados na tela, nunca gravados.
 // Uma pessoa pode ter vários clãs e famílias (o primeiro é a coluna clan_id) e várias afiliações.
-export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? [])].filter(Boolean))];
+export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? []), ...(entry.born ?? [])].filter(Boolean))];
 // Vários pets: o primeiro fica em pet_id, os demais na lista.
 export const petIds = (entry) => [...new Set([entry.sheet?.pet_id, ...(entry.sheet?.pets ?? [])].filter(Boolean))];
 export const affiliations = (entry) => [{ id: entry.sheet?.afil_id, cargo: entry.sheet?.afil_cargo }, ...(entry.sheet?.afils ?? [])]

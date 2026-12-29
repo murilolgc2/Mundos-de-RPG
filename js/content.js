@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, elementRule, canTransform, formCount, MAX_FORMS } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -50,6 +50,10 @@ export async function content(ctx) {
   ]);
   // Ocultos que estão em alguma ficha: só o nome, sem link, foto ou texto.
   const stubs = (hidden ?? []).map((h) => ({ ...h, locked: true, sheet: {} }));
+  // Filhos entram sozinhos no clã ou família dos pais.
+  bornInto(entries.filter((e) => PEOPLE.includes(e.kind)), relations);
+  const people = entries.filter((e) => PEOPLE.includes(e.kind));
+  const stateTag = (e) => ['clas', 'afiliacoes'].includes(e.kind) ? groupState(e, people) : '';
   const url = await urls([...entries, ...abilities].flatMap((r) => [r.image_path, r.alt_image_path, r.map_path, ...(r.form_images ?? [])]));
   const base = `#/rpg/${found.id}/${section}`;
   const targets = buildTargets(entries, abilities, found.id, url);
@@ -210,6 +214,7 @@ export async function content(ctx) {
       ].join('');
       html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
+        ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading })}
           <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id]) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
@@ -224,7 +229,7 @@ export async function content(ctx) {
     const loose = ['dadivas', 'maldicoes'].includes(section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
       ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
-        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
+        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
       ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra a ${power.top.toLowerCase()} ou uma parte dela.</p>${grouped(loose, '')}` : ''}`;
   }
@@ -460,6 +465,9 @@ const powerField = (row, list, power) => {
   return `<label>Faz parte de<select name="parte_de"><option value="">Nenhuma: é ${power.top.toLowerCase()}</option>${tops.map((e) => `<option value="${e.id}" ${e.id === current ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}${lost}</select></label>`;
 };
 
+const stateField = (row, kind) => `<label>Situação<select name="situacao">${[['', 'Ativa (extingue sozinha sem membros vivos)'], ['extinta', 'Extinta'], ['desfeita', 'Desfeita']]
+  .map(([v, t]) => `<option value="${v}" ${v === (row?.sheet?.situacao ?? '') ? 'selected' : ''}>${kind === 'afiliacoes' && !v ? 'Ativa' : t}</option>`).join('')}</select></label>`;
+
 // Quem pode entrar na lista de sucessão deste clã ou família.
 function successionFields(row, races = [], people = []) {
   const field = (name, label, empty, list, current) => `<label>${label}<select name="${name}"><option value="">${empty}</option>${
@@ -515,6 +523,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
     ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
+    ${table === 'entries' && ['clas', 'afiliacoes'].includes(defaults.kind) ? stateField(row, defaults.kind) : ''}
     ${table === 'entries' && defaults.kind === 'magia' ? gradeField(row?.sheet?.grau) : ''}
     ${table === 'entries' && powers && POWERS[defaults.kind]?.sub ? powerField(row, powers, POWERS[defaults.kind]) : ''}
     ${table === 'entries' && defaults.kind === 'eventos' ? whenFields(row, events, calendar) : ''}
@@ -575,6 +584,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
         elementos_opcoes: [...[...el.querySelectorAll('[name=elemento]:checked')].map((c) => c.value), ...(row?.sheet?.elementos_opcoes ?? []).filter((id) => !elements.some((e) => e.id === id))] };
     }
     if (table === 'entries' && defaults.kind === 'clas') values.sheet = { ...(row?.sheet ?? {}), raca_superior: el.elements.raca_superior.value, linhagem_real: el.elements.linhagem_real.value };
+    if (table === 'entries' && el.elements.situacao) values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), situacao: el.elements.situacao.value };
     if (table === 'entries' && defaults.kind === 'localizacao') values.sheet = { ...(row?.sheet ?? {}), dentro_id: el.elements.dentro_id.value };
     if (table === 'entries' && defaults.kind === 'eventos') {
       const when = readEvent(el, calendar);

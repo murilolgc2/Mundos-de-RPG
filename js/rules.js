@@ -47,6 +47,35 @@ export function leaderProblem(sheet, clan) {
   return `Neste clã ou família (${systemLabel(clan)}) o líder precisa ser do sexo ${sex === 'm' ? 'masculino' : 'feminino'} ou hermafrodita.`;
 }
 
+// Os filhos de quem é de um clã ou família também são, e assim por diante. Marca entry.born em cada um.
+export function bornInto(people, rows) {
+  const byId = Object.fromEntries(people.map((p) => [p.id, p]));
+  for (const p of people) delete p.born;
+  const edges = parentEdges(rows).filter((e) => byId[e.parent] && byId[e.child]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { parent, child } of edges) {
+      const mine = clanIds(byId[child]);
+      const news = clanIds(byId[parent]).filter((id) => !mine.includes(id));
+      if (!news.length) continue;
+      byId[child].born = [...(byId[child].born ?? []), ...news];
+      changed = true;
+    }
+  }
+}
+
+// 'Extinta', 'Desfeita' (no masculino para clãs) ou ''. Clã ou família sem nenhum membro vivo se extingue sozinho.
+export function groupState(group, people) {
+  let state = group.sheet?.situacao;
+  if (!state && group.kind === 'clas') {
+    const members = people.filter((p) => clanIds(p).includes(group.id));
+    if (members.length && members.every(dead)) state = 'extinta';
+  }
+  if (!state) return '';
+  const word = state === 'desfeita' ? 'Desfeit' : 'Extint';
+  return word + (group.kind === 'clas' && group.clan_type !== 'familia' ? 'o' : 'a');
+}
+
 // Há algum parente de sangue vivo (subindo e descendo a partir dos líderes)?
 function livingRelative(rows, from, leaders, byId) {
   const edges = bloodEdges(rows);
@@ -70,7 +99,10 @@ export function leadership(people, rows, clans) {
   const byId = Object.fromEntries(people.map((p) => [p.id, p]));
   const titles = {};
   const groups = new Map();
-  for (const p of people) if (p.clan_id) groups.set(p.clan_id, [...(groups.get(p.clan_id) ?? []), p]);
+  for (const p of people) {
+    const main = p.clan_id ?? p.born?.[0];
+    if (main) groups.set(main, [...(groups.get(main) ?? []), p]);
+  }
   for (const [clanId, members] of groups) {
     const leaders = members.filter((p) => ['chefe', 'fundador'].includes(p.sheet?.lideranca));
     if (!leaders.length) continue;

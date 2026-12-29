@@ -82,3 +82,21 @@ test('número de formas: o da raça, ou o que o mestre pôs na ficha', () => {
   assert.equal(formCount({ race_id: 'm', sheet: { num_formas: '1' } }, byId), 1);
   assert.equal(formCount({ sheet: { num_formas: '99' } }, byId), 10);
 });
+
+test('filhos entram na família sozinhos, e família sem ninguém vivo fica extinta', async () => {
+  const { bornInto, groupState } = await import('../js/rules.js');
+  const { clanIds } = await import('../js/lib.js');
+  const p = (id, clan_id = null, sheet = {}) => ({ id, clan_id, sheet });
+  const people = [p('avo', 'silva'), p('mae'), p('pai', 'lobo'), p('neto'), p('irmao'), p('adotado')];
+  const r = (person_id, role, relative_id) => ({ person_id, role, relative_id, adopted: false });
+  bornInto(people, [r('mae', 'pai', 'avo'), r('neto', 'mae', 'mae'), r('neto', 'pai', 'pai'), r('mae', 'irmao', 'irmao'), { ...r('avo', 'filho', 'adotado'), adopted: true }]);
+  assert.deepEqual(people.map((x) => [x.id, clanIds(x).sort()]), [['avo', ['silva']], ['mae', ['silva']], ['pai', ['lobo']], ['neto', ['lobo', 'silva']], ['irmao', []], ['adotado', ['silva']]]);
+  const clan = (sheet = {}) => ({ id: 'silva', kind: 'clas', clan_type: 'familia', sheet });
+  assert.equal(groupState(clan(), people), '');
+  for (const x of people) x.sheet = { estado: 'morto' };
+  assert.equal(groupState(clan(), people), 'Extinta');
+  assert.equal(groupState(clan(), []), '');
+  assert.equal(groupState(clan({ situacao: 'desfeita' }), []), 'Desfeita');
+  assert.equal(groupState({ ...clan({ situacao: 'extinta' }), clan_type: 'cla' }, []), 'Extinto');
+  assert.equal(groupState({ id: 'g', kind: 'afiliacoes', sheet: { situacao: 'desfeita' } }, []), 'Desfeita');
+});
