@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS, mayInherit } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -29,12 +29,17 @@ const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao']; // abas se
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
 const tagName = (a) => TAGS.find((t) => t[0] === a.tag)?.[1];
 const elementName = (a, targets) => a.element_id && targets.find((t) => t.id === a.element_id)?.name;
+const heirText = (a, targets) => {
+  const race = a.heir_race_id && targets.find((t) => t.id === a.heir_race_id)?.name;
+  const who = [a.heir_only && 'líder e descendentes diretos', a.heir_race_id && `raça ${esc(race ?? 'oculta')}`].filter(Boolean).join(' ou ');
+  return who ? `<p class="muted">Herança: só ${who}.</p>` : '';
+};
 const abilityList = (list, url, canEdit, targets, names = {}, note = () => '') => list.length ? `<ul class="abilities">${abilityTree(list).map((a) => a.locked
   ? `<li><div class="thumb"><span class="initial unknown">?</span></div><div><strong class="locked" data-locked tabindex="0">${esc(a.name)}</strong></div></li>`
   : `<li style="margin-left:${Math.min(a.depth, 4) * 22}px">
   <div class="thumb">${thumb(url(a.image_path), a.name, a.crop)}</div>
   <div><strong>${esc(a.name)}</strong> <span class="tag ${slug(a.type)}">${a.type}</span>${tagName(a) ? ` <span class="tag">${tagName(a)}</span>` : ''}${category(a) ? ` <span class="tag">${category(a)}</span>` : ''}${elementName(a, targets) ? ` <span class="tag">${esc(elementName(a, targets))}</span>` : ''}${names[a.parent_id] ? ` <span class="tag">de ${esc(names[a.parent_id])}</span>` : ''}${a.hidden ? ' <span class="tag">Oculta</span>' : ''}
-  <p>${linkify(esc(a.description), targets)}</p>${a.type === 'Transformação' && bonusText(a.bonus) ? `<p class="muted">Transformado: ${bonusText(a.bonus)}</p>` : ''}${note(a)}</div>
+  <p>${linkify(esc(a.description), targets)}</p>${a.type === 'Transformação' && bonusText(a.bonus) ? `<p class="muted">Transformado: ${bonusText(a.bonus)}</p>` : ''}${heirText(a, targets)}${note(a)}</div>
   ${canEdit(a) ? `<div class="row">${holds(a) ? `<button class="ghost" data-child="${a.id}">+ Dentro</button>` : ''}<button class="ghost" data-ability="${a.id}">Editar</button></div>` : ''}</li>`).join('')}</ul>`
   : '<p class="muted">Nenhuma habilidade ainda.</p>';
 
@@ -83,6 +88,8 @@ export async function content(ctx) {
   const fromRace = new Set(raceIds.flatMap((id) => raceAbilities(id, byId, abilities).map((a) => a.id)));
   const trades = new Set(person ? professionIds(entry, entries) : []);
   const automatic = (a) => a.entry_id === entry.id || fromRace.has(a.id) || trades.has(a.entry_id);
+  // A herança da família só vale para quem a regra permite.
+  const inherits = (a) => !person || mayInherit(entry, a, entries.filter((e) => PEOPLE.includes(e.kind)), relations, byId);
 
   const typed = TYPED[section];
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), relations.filter((r) => byId[r.person_id] && byId[r.relative_id]), byId);
@@ -136,7 +143,7 @@ export async function content(ctx) {
     else {
       const player = section === 'personagens';
       const editable = can.edit(entry);
-      transforms = person ? abilities.filter((a) => a.type === 'Transformação' && (automatic(a) || picked.has(a.id))) : [];
+      transforms = person ? abilities.filter((a) => a.type === 'Transformação' && (automatic(a) || picked.has(a.id)) && inherits(a)) : [];
       const own = transforms.filter((a) => !fromRace.has(a.id));
       const gifts = own.length;
       const count = person ? formCount(entry, byId, gifts) : 1;
@@ -165,7 +172,7 @@ export async function content(ctx) {
       const choose = editable && !NO_TRAITS.includes(section) && section !== 'profissoes' ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
       const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${isPrimordial(entry) ? 'técnica primordial' : power?.one ?? 'habilidade'}</button>` : '';
       const buttons = editable ? `<div class="row">${choose}${create}</div>` : '';
-      const listed = person ? abilities.filter((a) => automatic(a) || picked.has(a.id)) : abilities.filter((a) => a.entry_id === entry.id || a.element_id === entry.id || picked.has(a.id));
+      const listed = person ? abilities.filter((a) => (automatic(a) || picked.has(a.id)) && inherits(a)) : abilities.filter((a) => a.entry_id === entry.id || a.element_id === entry.id || picked.has(a.id));
       const lockedPowers = stubs.filter((s) => s.kind === 'habilidade' && picked.has(s.id));
       const core = section === 'magia' && entries.find(isPrimordial);
       const shared = core && core.id !== entry.id ? abilities.filter((a) => a.element_id === core.id) : [];
@@ -310,6 +317,7 @@ export async function content(ctx) {
       const parents = abilities.filter((a) => holds(a) && !(row && inside(a, row.id)));
       const linkable = entries.filter((e) => ['racas', ...PEOPLE].includes(e.kind) && can.edit(e));
       form(root, refresh, {
+        heirs: { groups: new Set(entries.filter((e) => e.kind === 'clas').map((e) => e.id)), races: entries.filter((e) => e.kind === 'racas') },
         table: 'abilities', row, image: row && url(row.image_path), title: row ? 'Editar habilidade' : 'Nova habilidade', deletable: !!row, targets, defaults, owner: can.seesHidden,
         selects: [['type', 'Tipo', ABILITY_TYPES.map((t) => [t, t])], ['entry_id', 'Origem', origins(row)], ['category', 'Categoria', [['', 'Nenhuma'], ...ABILITY_CATEGORIES]],
           ['element_id', 'Elemento base', [['', 'Escolha o elemento'], ...entries.filter((e) => e.kind === 'magia').map((e) => [e.id, e.name]),
@@ -371,7 +379,7 @@ export async function content(ctx) {
     if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
     click('[data-vitals]', () => editVitals(root, entry, byId, refresh));
     click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh));
-    click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) : a.entry_id !== entry.id), entries), refresh));
+    click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) && inherits(a) : a.entry_id !== entry.id), entries), refresh));
     click('[data-choose-origin]', () => {
       // Um elemento só recebe feitiços e o que ainda não é de outra ficha de poder.
       const fits = (a) => section !== 'magia' || a.category === 'magia' || !POWERS[entries.find((e) => e.id === a.entry_id)?.kind];
@@ -578,7 +586,7 @@ function readEvent(el, calendar) {
 // Campos das listas que ficam dentro da ficha, e não em coluna própria.
 const SHEET_KEYS = ['raca2_id', 'local_tipo'];
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people, heirs }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -600,6 +608,11 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       <label>Mínima (cm)<input name="altura_min" type="number" min="1" step="1" value="${esc(row?.altura_min)}"></label>
       <label>Máxima (cm)<input name="altura_max" type="number" min="1" step="1" value="${esc(row?.altura_max)}"></label></fieldset>
       <fieldset data-bonus hidden><legend>Status a mais quando transformado</legend>${STATS.map(([key, label]) => bonusSelect(`bn_${key}`, label, row?.bonus?.[key])).join('')}</fieldset>` : ''}
+    ${heirs ? `<fieldset data-heir hidden><legend>Herança da realeza</legend>
+      <label class="check"><input type="checkbox" name="heir_only" ${row?.heir_only ? 'checked' : ''}> Só o líder e os descendentes diretos dele</label>
+      <label>Ou de uma certa raça<select name="heir_race_id"><option value="">Nenhuma</option>${heirs.races.map((r) => `<option value="${r.id}" ${r.id === row?.heir_race_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}${
+        row?.heir_race_id && !heirs.races.some((r) => r.id === row.heir_race_id) ? `<option value="${row.heir_race_id}" selected>Raça oculta</option>` : ''}</select></label>
+      <p class="muted">Sem marcar nada, qualquer um pode ter.</p></fieldset>` : ''}
     ${links ? `<fieldset data-links-field hidden><legend>Raças e personagens que têm esta habilidade</legend>${links.list.map((e) => `<label class="check"><input type="checkbox" name="link" value="${e.id}" ${links.checked.has(e.id) ? 'checked' : ''}> ${esc(e.name)} <small class="muted">${originLabel(e.kind, e)}</small></label>`).join('') || '<p class="muted">Nada para ligar ainda.</p>'}</fieldset>` : ''}
     ${morphs ? `<label data-morph hidden>${row?.alt_image_path ? 'Trocar a imagem transformada' : 'Imagem transformada (raça metamorfa)'}<input name="alt_image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">${altImage ? `<img class="alt-preview" src="${esc(altImage)}" alt="">` : ''}</label>` : ''}
     ${askVisible ? `<label>Visível para os jogadores?<select name="visivel" required><option value="">Escolha</option><option value="sim">Sim, os jogadores veem</option><option value="nao">Não, só o mestre</option></select></label>` : ''}
@@ -617,6 +630,12 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   if (heights) {
     const shown = () => { heights.hidden = el.querySelector('[data-bonus]').hidden = el.elements.type.value !== 'Transformação'; };
     el.elements.type.addEventListener('change', shown);
+    shown();
+  }
+  const heir = el.querySelector('[data-heir]');
+  if (heir) {
+    const shown = () => { heir.hidden = !heirs.groups.has(el.elements.entry_id.value); };
+    el.elements.entry_id.addEventListener('change', shown);
     shown();
   }
   tidy(dialog);
@@ -678,6 +697,11 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       if (bad) return toast(bad);
       for (const k of ['altura_min', 'altura_max']) values[k] = shown && el.elements[k].value ? Number(el.elements[k].value) : null;
       values.bonus = Object.fromEntries(STATS.map(([k]) => [k, shown ? Number(el.elements[`bn_${k}`].value) : 0]).filter(([, v]) => v));
+    }
+    if (heirs) {
+      const family = heirs.groups.has(el.elements.entry_id.value);
+      values.heir_only = family && el.elements.heir_only.checked;
+      values.heir_race_id = (family && el.elements.heir_race_id.value) || null;
     }
     const invalid = check?.(values, el);
     if (invalid) return toast(invalid);

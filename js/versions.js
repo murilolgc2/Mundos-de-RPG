@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.40.0', date: '2026-12-29', title: 'Patriarca, Matriarca e herança da realeza', changes: [
+    'No patriarcado o líder se chama Patriarca; no matriarcado, Matriarca.',
+    'Habilidade de clã ou família pode ser herança: só o líder e os descendentes diretos, ou só uma certa raça.'] },
   { version: '0.39.1', date: '2026-12-29', title: 'Nome do nível 8', changes: [
     'O nível 8 de status agora se chama Heroico. Neste mundo, Comum é o nível de um humano.'] },
   { version: '0.39.0', date: '2026-12-29', title: 'Status até 10 e bônus de transformação', changes: [

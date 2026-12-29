@@ -107,8 +107,11 @@ export function leadership(people, rows, clans) {
     const leaders = members.filter((p) => ['chefe', 'fundador'].includes(p.sheet?.lideranca));
     if (!leaders.length) continue;
     const family = clans[clanId]?.clan_type === 'familia';
+    // No patriarcado e no matriarcado o líder tem nome próprio.
+    const head = { patriarcado: 'Patriarca', matriarcado: 'Matriarca' }[clans[clanId]?.succession];
     for (const p of leaders) {
-      if (p.sheet.lideranca === 'fundador') titles[p.id] = gendered(p, 'Fundador', 'Fundadora', 'Fundador(a)') + (dead(p) ? '' : ' e chefe');
+      if (p.sheet.lideranca === 'fundador') titles[p.id] = gendered(p, 'Fundador', 'Fundadora', 'Fundador(a)') + (dead(p) ? '' : ` e ${head?.toLowerCase() ?? 'chefe'}`);
+      else if (head) titles[p.id] = dead(p) ? `Ex-${head.toLowerCase()}` : head;
       else titles[p.id] = dead(p) ? 'Ex-chefe' : family ? 'Chefe de Família' : 'Chefe do Clã';
     }
     // Herdeiros do chefe vivo; sem chefe vivo, os do último (quem não é antepassado de outro chefe).
@@ -134,6 +137,18 @@ export function leadership(people, rows, clans) {
     heirs.forEach((p, i) => { titles[p.id] = i ? `${i + 1}º na sucessão` : gendered(p, 'Sucessor', 'Sucessora', 'Sucessor(a)'); });
   }
   return titles;
+}
+
+// Habilidade de herança de um clã ou família: só os líderes e seus descendentes de sangue, ou só uma raça.
+export function mayInherit(person, ability, people, rows, races) {
+  const { entry_id: group, heir_only: line, heir_race_id: race } = ability;
+  if (!line && !race) return true;
+  if (!clanIds(person).includes(group)) return false;
+  if (race && ofRace(person, race, races)) return true;
+  if (!line) return false;
+  const leaders = people.filter((p) => (p.clan_id ?? p.born?.[0]) === group && ['chefe', 'fundador'].includes(p.sheet?.lideranca));
+  const blood = bloodEdges(rows).filter((e) => !e.adopted);
+  return leaders.some((leader) => reach(blood, leader.id, 'parent', 'child').has(person.id));
 }
 
 // O mesmo que as regras do banco, para a tela mostrar só o que a pessoa pode fazer.
