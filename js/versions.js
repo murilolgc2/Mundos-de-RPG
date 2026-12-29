@@ -1,7 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.39.1', date: '2026-12-29', title: 'Nome do nível 8', changes: [
+    'O nível 8 de status agora se chama Heroico. Neste mundo, Comum é o nível de um humano.'] },
   { version: '0.39.0', date: '2026-12-29', title: 'Status até 10 e bônus de transformação', changes: [
-    'Os níveis de status vão até 10: Excepcional, Extraordinário, Sobre-humano, Épico e Lendário.',
+    'Os níveis de status vão até 10: Excepcional, Extraordinário, Heroico, Épico e Lendário.',
     'Raças que transformam e habilidades de transformação podem dar status a mais.',
     'Na forma transformada, a ficha mostra o status somado, até o limite de 10.'] },
   { version: '0.38.0', date: '2026-12-29', title: 'Altura e status', changes: [

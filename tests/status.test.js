@@ -48,7 +48,7 @@ test('avisos e textos', () => {
 });
 
 test('os níveis vão até 10, Lendário', () => {
-  assert.deepEqual([6, 7, 8, 9, 10].map(levelText), ['[6] Excepcional', '[7] Extraordinário', '[8] Sobre-humano', '[9] Épico', '[10] Lendário']);
+  assert.deepEqual([6, 7, 8, 9, 10].map(levelText), ['[6] Excepcional', '[7] Extraordinário', '[8] Heroico', '[9] Épico', '[10] Lendário']);
 });
 test('a forma da raça usa o bônus da raça; a forma extra usa o da habilidade', () => {
   const races = { lobo: { id: 'lobo', sheet: { transforma: '1', bn_forca: '2', bn_magia: '1' } }, urso: { id: 'urso', sheet: { transforma: '1', bn_forca: '3' } }, homem: { id: 'homem', sheet: { bn_forca: '9' } } };

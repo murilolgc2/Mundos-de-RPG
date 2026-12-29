@@ -175,7 +175,7 @@ export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
 
 // ---------- status e altura ----------
 export const STATS = [['forca', 'Força'], ['velocidade', 'Velocidade'], ['inteligencia', 'Inteligência'], ['resistencia', 'Resistência'], ['magia', 'Magia']];
-export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano', 'Excepcional', 'Extraordinário', 'Sobre-humano', 'Épico', 'Lendário'];
+export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano', 'Excepcional', 'Extraordinário', 'Heroico', 'Épico', 'Lendário'];
 export const MAX_LEVEL = LEVELS.length - 1;
 // A raça nasce no máximo em Insano; o que passa disso vem de treino ou de outra forma.
 export const BASE_LEVELS = LEVELS.slice(0, 6);
