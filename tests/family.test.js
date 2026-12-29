@@ -18,15 +18,27 @@ test('parentes próximos, com gênero e adoção', () => {
   assert.equal(kinship(rows, 'joao', 'bia'), 'Neta (por adoção)');
   assert.equal(kinship(rows, 'ana', 'joao'), null);
 });
-test('primos de 1º a 6º grau e geração diferente', () => {
+test('o grau do primo conta as gerações do outro abaixo do tio, de 1º a 6º', () => {
   for (let degree = 1; degree <= 6; degree++) {
     const rows = [...line('a', degree + 1), ...line('b', degree + 1)];
     assert.equal(kinship(rows, `a${degree + 1}`, `b${degree + 1}`), `Primo(a) de ${degree}º grau`);
   }
-  const rows = [...line('a', 8), ...line('b', 8), ...line('c', 2)];
-  assert.equal(kinship(rows, 'a8', 'b8'), 'Parente distante');
-  assert.equal(kinship(rows, 'a3', 'c2'), 'Primo(a) de 1º grau (geração acima)');
-  assert.equal(kinship(rows, 'c2', 'a3'), 'Primo de 1º grau (geração abaixo)');
+  const rows = [...line('a', 3), ...line('b', 3)];
+  // Filho do meu primo é de 2º grau; filho da minha tia-avó é de 1º.
+  assert.equal(kinship(rows, 'a2', 'b3'), 'Primo(a) de 2º grau');
+  assert.equal(kinship(rows, 'a3', 'b2'), 'Primo de 1º grau');
+  const far = [...line('a', 2), ...line('b', 9)];
+  assert.equal(kinship(far, 'a2', 'b7'), 'Primo de 6º grau');
+  assert.equal(kinship(far, 'a2', 'b8'), 'Parente distante');
+});
+test('os descendentes de um primo marcado à mão continuam a contagem', () => {
+  const rows = [r('eu', 'primo', 'lia', { degree: 1 }), r('lia', 'filho', 'nino'), r('nino', 'filho', 'bia'), r('eu', 'filho', 'leo'), r('eu', 'irmao', 'rui')];
+  assert.equal(kinship(rows, 'eu', 'nino'), 'Primo de 2º grau');
+  assert.equal(kinship(rows, 'eu', 'bia'), 'Primo de 3º grau');
+  assert.equal(kinship(rows, 'leo', 'lia'), 'Primo de 1º grau');
+  assert.equal(kinship(rows, 'rui', 'nino'), 'Primo de 2º grau');
+  const last = [r('eu', 'primo', 'lia', { degree: 6 }), r('lia', 'filho', 'nino')];
+  assert.equal(kinship(last, 'eu', 'nino'), 'Parente distante');
 });
 test('primo informado à mão vale quando não há antepassados cadastrados', () => {
   const rows = [r('eu', 'prima', 'lia', { degree: 4 })];

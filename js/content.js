@@ -560,6 +560,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name ?? defaults.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
       `<option value="${esc(v)}" ${v === ((SHEET_KEYS.includes(key) ? (row?.sheet ?? defaults.sheet)?.[key] : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
+    ${table === 'entries' && defaults.kind === 'npcs' ? `<label>Título<input name="titulo" maxlength="80" value="${esc(row?.sheet?.titulo)}"></label>` : ''}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places, defaults.sheet?.dentro_id) : ''}
     ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
@@ -635,6 +636,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     if (invalid) return toast(invalid);
     if (table === 'entries' && el.elements.parte_de) values.sheet = { ...(row?.sheet ?? {}), origem_id: el.elements.parte_de.value, origem_tipo: el.elements.parte_de.value ? 'subdivisao' : '' };
     if (table === 'entries' && el.elements.grau) values.sheet = { ...(values.sheet ?? row?.sheet ?? defaults.sheet), grau: el.elements.grau.value };
+    if (table === 'entries' && el.elements.titulo) values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), titulo: el.elements.titulo.value.trim() };
     // A segunda raça não é coluna: vai para dentro da ficha.
     if ('raca2_id' in values) {
       const { raca2_id: second, ...columns } = values;

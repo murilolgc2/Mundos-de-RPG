@@ -119,6 +119,29 @@ function inLaw(rows, id, other, g) {
   return null;
 }
 
+// Primo marcado à mão, sem antepassados cadastrados: cada geração abaixo dele soma um grau.
+function marked(rows, edges, id, other, g) {
+  // A própria pessoa, os irmãos e os antepassados, com quantas gerações acima cada um está.
+  const lineOf = (x) => {
+    const parents = new Set(edges.filter((e) => e.child === x).map((e) => e.parent));
+    const found = reach(edges, x);
+    for (const e of edges) if (parents.has(e.parent) && !found.has(e.child)) found.set(e.child, { d: 0 });
+    return found;
+  };
+  const mine = lineOf(id);
+  const theirs = lineOf(other);
+  let best;
+  for (const r of rows.filter((x) => COUSIN.includes(x.role))) {
+    for (const [near, far] of [[r.person_id, r.relative_id], [r.relative_id, r.person_id]]) {
+      const y = mine.get(near);
+      const x = theirs.get(far);
+      if (x && y && (!best || x.d + y.d < best.gap)) best = { gap: x.d + y.d, degree: r.degree + x.d };
+    }
+  }
+  if (!best) return null;
+  return best.degree > 6 ? 'Parente distante' : `${['Primo', 'Prima', 'Primo(a)'][g]} de ${best.degree}º grau`;
+}
+
 function bloodKin(rows, id, other, sexes) {
   const edges = bloodEdges(rows);
   const g = gender(rows, other, sexes);
@@ -128,10 +151,7 @@ function bloodKin(rows, id, other, sexes) {
     const a = mineUp.get(ancestor);
     if (a && (!best || a.d + b.d < best.m + best.n)) best = { m: a.d, n: b.d, adopted: a.adopted || b.adopted };
   }
-  if (!best) {
-    const row = rows.find((r) => COUSIN.includes(r.role) && ((r.person_id === id && r.relative_id === other) || (r.person_id === other && r.relative_id === id)));
-    return row ? `${['Primo', 'Prima', 'Primo(a)'][g]} de ${row.degree}º grau` : null;
-  }
+  if (!best) return marked(rows, edges, id, other, g);
   const { m, n, adopted } = best;
   let words;
   let extra = '';
@@ -140,9 +160,10 @@ function bloodKin(rows, id, other, sexes) {
   else if (m === 1 && n === 1) words = ['Irmão', 'Irmã', 'Irmão(ã)'];
   else if (n === 1) words = UNCLES[m - 2];
   else if (m === 1) words = NEPHEWS[n - 2];
-  else if (Math.min(m, n) <= 7) {
+  // O grau do primo é quantas gerações o outro está abaixo do tio (ou tio-avô) de quem se olha.
+  else if (n <= 7) {
     words = ['Primo', 'Prima', 'Primo(a)'];
-    extra = ` de ${Math.min(m, n) - 1}º grau${m === n ? '' : n < m ? ' (geração acima)' : ' (geração abaixo)'}`;
+    extra = ` de ${n - 1}º grau`;
   }
   if (!words) return 'Parente distante';
   if (adopted) extra += m + n === 1 ? ` ${['adotivo', 'adotiva', 'adotivo(a)'][g]}` : ' (por adoção)';

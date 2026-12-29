@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.37.0', date: '2026-12-29', title: 'Graus de primo e título de NPC', changes: [
+    'O grau do primo, de 1º a 6º, conta as gerações da pessoa abaixo do tio ou tio-avô: filho do meu primo é de 2º grau; filho da minha tia-avó é de 1º.',
+    'Os descendentes de um primo marcado à mão continuam a contagem sozinhos.',
+    'O título do NPC agora pode ser escrito e alterado no botão “Editar”.'] },
   { version: '0.36.0', date: '2026-12-29', title: 'Locais dentro de locais', changes: [
     'Na aba Localização, cada superior vira a divisória do que está dentro dele.',
     'A ficha de um local tem o botão “+ Local aqui dentro”.'] },
