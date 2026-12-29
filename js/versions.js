@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.36.0', date: '2026-12-29', title: 'Locais dentro de locais', changes: [
+    'Na aba Localização, cada superior vira a divisória do que está dentro dele.',
+    'A ficha de um local tem o botão “+ Local aqui dentro”.'] },
   { version: '0.35.0', date: '2026-12-29', title: 'Divisões da localização', changes: [
     'Cada local pode ser continente, país, região, reino, acampamento ou vilarejo.',
     'A aba Localização separa os locais por divisão e permite filtrar por ela.'] },

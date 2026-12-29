@@ -62,3 +62,13 @@ test('equipamentos: duas armaduras e dois artefatos; a origem diz o tipo', () =>
   const groups = groupAbilities([{ entry_id: 'x' }, { entry_id: 'y' }], [{ id: 'x', kind: 'armas', name: 'Anel', item_type: 'artefato' }, { id: 'y', kind: 'armas', name: 'Arco' }]);
   assert.deepEqual(groups.map((g) => g.label), ['Arma', 'Artefato']);
 });
+
+test('cada local fica dentro do seu superior, sem se perder em voltas ou superiores ocultos', async () => {
+  const { placeTree, placePath } = await import('../js/lib.js');
+  const p = (id, dentro_id) => ({ id, name: id, sheet: { dentro_id } });
+  const places = [p('continente'), p('pais', 'continente'), p('vila', 'pais'), p('solta', 'sumiu'), p('a', 'b'), p('b', 'a')];
+  const shape = (nodes) => nodes.map((n) => [n.place.id, shape(n.children)]);
+  assert.deepEqual(shape(placeTree(places)), [['continente', [['pais', [['vila', []]]]]], ['solta', []], ['a', [['b', []]]]]);
+  assert.deepEqual(placePath(places[2], places).map((x) => x.id), ['continente', 'pais']);
+  assert.deepEqual(placePath(places[3], places), []);
+});

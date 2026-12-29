@@ -88,6 +88,30 @@ export const itemType = (entry) => entry.item_type || 'arma';
 export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
 export const clanType = (entry) => entry.clan_type || 'cla';
 export const PLACE_TYPES = [['continente', 'Continente'], ['pais', 'País'], ['regiao', 'Região'], ['reino', 'Reino'], ['acampamento', 'Acampamento'], ['vilarejo', 'Vilarejo']];
+// Os superiores de um local, do maior para o mais próximo. Superior oculto ou apagado não conta.
+export function placePath(place, places) {
+  const seen = new Set([place.id]);
+  const path = [];
+  let at = places.find((p) => p.id === place.sheet?.dentro_id);
+  while (at && !seen.has(at.id)) {
+    seen.add(at.id);
+    path.unshift(at);
+    at = places.find((p) => p.id === at.sheet?.dentro_id);
+  }
+  return path;
+}
+// Locais em árvore: [{ place, children }].
+export function placeTree(places) {
+  const seen = new Set();
+  const build = (place) => {
+    seen.add(place.id);
+    return { place, children: places.filter((p) => p.sheet?.dentro_id === place.id && !seen.has(p.id)).map(build) };
+  };
+  const roots = places.filter((p) => !places.some((o) => o.id === p.sheet?.dentro_id)).map(build);
+  // Quem sobrou está numa volta: o primeiro dela vira o topo.
+  for (const p of places) if (!seen.has(p.id)) roots.push(build(p));
+  return roots;
+}
 // Seções em que cada ficha tem um tipo: coluna (nos locais, um campo da ficha), opções e valor atual.
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType],
   localizacao: ['local_tipo', PLACE_TYPES, (e) => e.sheet?.local_tipo ?? ''] };

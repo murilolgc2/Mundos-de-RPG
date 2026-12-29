@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, affiliations, excerpt, summary } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, placeTree, placePath, PLACE_TYPES, affiliations, excerpt, summary } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
@@ -189,7 +189,7 @@ export async function content(ctx) {
       const place = section === 'localizacao';
       const outer = place && byId[entry.sheet?.dentro_id];
       const inner = place ? entries.filter((e) => e.kind === 'localizacao' && e.sheet?.dentro_id === entry.id) : [];
-      const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}`;
+      const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.sheet?.local_tipo ? ` <small class="muted">${originLabel('localizacao', e)}</small>` : ''}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}${can.create(section) ? '<p><button class="ghost" data-new-inside>+ Local aqui dentro</button></p>' : ''}`;
       const chart = place ? mapHtml({ entry, pins, byId, url, href, members, user, editable }) : '';
       const { data: from, fim, rel } = entry.sheet ?? {};
       const end = fim ? ` a ${dateText(fim, calendar)}` : '';
@@ -227,15 +227,38 @@ export async function content(ctx) {
     const nested = (e) => section === 'racas' && entries.some((p) => p.id === e.sheet?.origem_id);
     const gallery = (items) => `<div class="cards gallery">${items.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
         <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`;
-    // Os locais ficam separados por divisão, da maior para a menor.
-    const byDivision = (items) => [...typed[1], ['', 'Sem divisão']].map(([v, t]) => {
+    // Locais: o superior vira a divisória do que está dentro dele. Os soltos ficam pela divisão.
+    const places = section === 'localizacao' ? entries.filter((e) => e.kind === 'localizacao') : [];
+    const byDivision = (items) => [...(typed?.[1] ?? []), ['', 'Sem divisão']].map(([v, t]) => {
       const mine = items.filter((e) => typed[2](e) === v);
       return mine.length ? `<section data-group><h2>${t}</h2>${gallery(mine)}</section>` : '';
     }).join('');
+    const divider = (title, body) => `<section data-group class="place"><h2>${title}</h2>${body}</section>`;
+    const branch_ = ({ place, children }) => {
+      const leaves = children.filter((c) => !c.children.length).map((c) => c.place);
+      return divider(`${link(place)} <small class="muted">${originLabel(section, place)}</small>`,
+        `${leaves.length ? gallery(leaves) : ''}${children.filter((c) => c.children.length).map(branch_).join('')}`);
+    };
+    const nestedPlaces = () => {
+      const roots = placeTree(places);
+      return roots.filter((n) => n.children.length).map(branch_).join('') + byDivision(roots.filter((n) => !n.children.length).map((n) => n.place));
+    };
+    // Filtrando uma divisão, cada superior encabeça os seus.
+    const bySuperior = (items) => {
+      const groups = new Map();
+      for (const e of items) {
+        const path = placePath(e, places);
+        const key = path.at(-1)?.id ?? '';
+        if (!groups.has(key)) groups.set(key, { path, list: [] });
+        groups.get(key).list.push(e);
+      }
+      return [...groups.values()].sort((a, b) => !a.path.length - !b.path.length)
+        .map((g) => divider(g.path.map(link).join(' › ') || 'Sem lugar superior', gallery(g.list))).join('');
+    };
     const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
     const loose = ['dadivas', 'maldicoes'].includes(section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
-      ${list.length ? (section === 'localizacao' && !filter ? byDivision(list) : gallery(list))
+      ${list.length ? (section === 'localizacao' ? (filter ? bySuperior(list) : nestedPlaces()) : gallery(list))
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
       ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra a ${power.top.toLowerCase()} ou uma parte dela.</p>${grouped(loose, '')}` : ''}`;
   }
@@ -363,7 +386,9 @@ export async function content(ctx) {
       const apply = () => {
         const term = fold(box.value);
         searches[section] = box.value;
-        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !fold(el.textContent).includes(term) : 'nested' in el.dataset; });
+        // Achar o superior pelo nome mostra o que está dentro dele.
+        const under = (el) => [...root.querySelectorAll('.place')].some((g) => g.contains(el) && fold(g.querySelector('h2').textContent).includes(term));
+        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !fold(el.textContent).includes(term) && !under(el) : 'nested' in el.dataset; });
         root.querySelectorAll('[data-group]').forEach((group) => { group.hidden = !group.querySelector('.card:not([hidden])'); });
       };
       box.oninput = apply;
@@ -371,6 +396,9 @@ export async function content(ctx) {
     }
     paintNames(root);
     click('[data-new]', () => editEntry(null));
+    click('[data-new-inside]', () => form(root, refresh, { table: 'entries', row: null, targets, title: `Novo local dentro de ${entry.name}`, places: entries.filter((e) => e.kind === 'localizacao'),
+      defaults: { rpg_id: found.id, kind: 'localizacao', sheet: { dentro_id: entry.id } }, owner: can.seesHidden,
+      selects: [['local_tipo', 'Divisão', [['', 'Sem divisão'], ...PLACE_TYPES]]], done: (id) => { location.hash = `${base}/${id}`; } }));
     // Nova raça a partir desta: já começa com as mesmas regras de idade e sexo.
     click('[data-derive]', (el) => {
       const { idade_max, imortal, sexos, transforma, formas } = entry.sheet ?? {};
@@ -489,12 +517,14 @@ function successionFields(row, races = [], people = []) {
 // Um local não pode ficar dentro dele mesmo nem de um lugar que está dentro dele.
 const inside = (place, id, byId, seen = new Set()) => !!place && !seen.has(place.id) && seen.add(place.id)
   && (place.id === id || inside(byId[place.sheet?.dentro_id], id, byId, seen));
-const placeField = (row, places = []) => {
+const placeField = (row, places = [], preset) => {
   const byId = Object.fromEntries(places.map((p) => [p.id, p]));
-  const current = row?.sheet?.dentro_id;
-  const list = places.filter((p) => !row || !inside(p, row.id, byId));
+  const current = row?.sheet?.dentro_id ?? preset;
+  // Os maiores primeiro, cada um com a sua divisão.
+  const rank = (p) => { const i = PLACE_TYPES.findIndex((t) => t[0] === p.sheet?.local_tipo); return i < 0 ? PLACE_TYPES.length : i; };
+  const list = places.filter((p) => !row || !inside(p, row.id, byId)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const lost = current && !list.some((p) => p.id === current) ? `<option value="${current}" selected>Local oculto</option>` : '';
-  return `<label>Fica dentro de<select name="dentro_id"><option value="">Nenhum lugar</option>${list.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${lost}</select></label>`;
+  return `<label>Fica dentro de<select name="dentro_id"><option value="">Nenhum lugar</option>${list.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(p.name)}${p.sheet?.local_tipo ? ` (${originLabel('localizacao', p)})` : ''}</option>`).join('')}${lost}</select></label>`;
 };
 
 // Quando o evento aconteceu: uma data, um período ou antes/depois de outro acontecimento.
@@ -531,7 +561,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
       `<option value="${esc(v)}" ${v === ((SHEET_KEYS.includes(key) ? (row?.sheet ?? defaults.sheet)?.[key] : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
-    ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
+    ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places, defaults.sheet?.dentro_id) : ''}
     ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
     ${table === 'entries' && ['clas', 'afiliacoes'].includes(defaults.kind) ? stateField(row, defaults.kind) : ''}
     ${table === 'entries' && defaults.kind === 'magia' ? gradeField(row?.sheet?.grau) : ''}
