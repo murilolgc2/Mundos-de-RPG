@@ -151,7 +151,7 @@ export async function content(ctx) {
         const parent = race.sheet?.origem_tipo === 'subdivisao' && byId[race.sheet.origem_id];
         return `<p><strong><em>Raça:</em></strong> ${link(parent || race)}</p>${parent ? `<p class="subrace">${link(race)}${race.description ? `: ${esc(summary(excerpt(plain(race.description, targets))))}` : ''}</p>` : ''}`;
       }).join('');
-      const info = `${typed ? `<p><strong><em>Tipo:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
+      const info = `${typed ? `<p><strong><em>${section === 'localizacao' ? 'Divisão' : 'Tipo'}:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
         ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
@@ -225,11 +225,17 @@ export async function content(ctx) {
     if (power) list.sort((a, b) => rankPower(a).localeCompare(rankPower(b)));
     // Evoluções e subdivisões ficam dentro da raça principal; a lista só as mostra na pesquisa.
     const nested = (e) => section === 'racas' && entries.some((p) => p.id === e.sheet?.origem_id);
+    const gallery = (items) => `<div class="cards gallery">${items.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
+        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`;
+    // Os locais ficam separados por divisão, da maior para a menor.
+    const byDivision = (items) => [...typed[1], ['', 'Sem divisão']].map(([v, t]) => {
+      const mine = items.filter((e) => typed[2](e) === v);
+      return mine.length ? `<section data-group><h2>${t}</h2>${gallery(mine)}</section>` : '';
+    }).join('');
     const chips = typed ? `<div class="row filters">${[['', 'Todos'], ...typed[1]].map(([v, t]) => `<button class="ghost" data-kind="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>` : '';
     const loose = ['dadivas', 'maldicoes'].includes(section) ? abilities.filter((a) => a.category === section) : null;
     html = `<div class="head"><h1>${label}</h1>${can.create(section) ? '<button data-new>+ Criar</button>' : ''}</div>${search}${chips}
-      ${list.length ? `<div class="cards gallery">${list.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
-        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`
+      ${list.length ? (section === 'localizacao' && !filter ? byDivision(list) : gallery(list))
       : `<section class="panel empty"><p>Nada em ${label} ainda.${can.create(section) ? ' Use “Criar” para fazer a primeira ficha.' : ''}</p></section>`}
       ${loose?.length ? `<h2>Habilidades desta categoria</h2><p class="muted">Para criar uma nova, abra a ${power.top.toLowerCase()} ou uma parte dela.</p>${grouped(loose, '')}` : ''}`;
   }
@@ -246,7 +252,7 @@ export async function content(ctx) {
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
-      defaults: { rpg_id: found.id, kind: section, ...(typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
+      defaults: { rpg_id: found.id, kind: section, ...(section === 'localizacao' ? { sheet: { local_tipo: filter } } : typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
       races: entries.filter((e) => e.kind === 'racas'), people: entries.filter((e) => PEOPLE.includes(e.kind)), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
       powers: isPrimordial(row) ? null : entries.filter((e) => e.kind === section && !isPrimordial(e)),
       // Raça metamorfa pede uma segunda imagem já na criação.
@@ -261,6 +267,7 @@ export async function content(ctx) {
           if (current && !options.some((o) => o[0] === current)) options.push([current, byId[current]?.name ?? 'Ficha oculta']);
           return [key, text, [['', 'Nenhum'], ...options]];
         })
+        : section === 'localizacao' ? [[typed[0], 'Divisão', [['', 'Sem divisão'], ...typed[1]]]]
         : typed ? [[typed[0], 'Tipo', typed[1]], ...(section === 'clas' ? [['succession', 'Sucessão', SYSTEMS]] : [])] : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
@@ -357,6 +364,7 @@ export async function content(ctx) {
         const term = fold(box.value);
         searches[section] = box.value;
         root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !fold(el.textContent).includes(term) : 'nested' in el.dataset; });
+        root.querySelectorAll('[data-group]').forEach((group) => { group.hidden = !group.querySelector('.card:not([hidden])'); });
       };
       box.oninput = apply;
       apply();
@@ -512,6 +520,8 @@ function readEvent(el, calendar) {
   return { data, fim, rel: !data && quando ? { quando, ref: value('ref') } : null };
 }
 
+// Campos das listas que ficam dentro da ficha, e não em coluna própria.
+const SHEET_KEYS = ['raca2_id', 'local_tipo'];
 // Janela única para criar e editar fichas e habilidades.
 function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people }) {
   const dialog = document.createElement('dialog');
@@ -519,7 +529,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
     <label>Nome<input name="name" required maxlength="80" value="${esc(row?.name ?? defaults.name)}"></label>
     ${selects.map(([key, text, options]) => `<label>${text}<select name="${key}">${options.map(([v, t]) =>
-      `<option value="${esc(v)}" ${v === ((key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
+      `<option value="${esc(v)}" ${v === ((SHEET_KEYS.includes(key) ? (row?.sheet ?? defaults.sheet)?.[key] : row?.[key]) ?? defaults[key] ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('')}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places) : ''}
     ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
@@ -603,6 +613,10 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
       values.sheet = { ...(values.sheet ?? row?.sheet ?? {}) };
       if (second) values.sheet.raca2_id = second;
       else delete values.sheet.raca2_id;
+    }
+    if ('local_tipo' in values) {
+      values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), local_tipo: values.local_tipo ?? '' };
+      delete values.local_tipo;
     }
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';

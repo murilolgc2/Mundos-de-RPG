@@ -87,8 +87,10 @@ export const ITEM_TYPES = [['arma', 'Arma'], ['armadura', 'Armadura'], ['artefat
 export const itemType = (entry) => entry.item_type || 'arma';
 export const CLAN_TYPES = [['cla', 'Clã'], ['familia', 'Família']];
 export const clanType = (entry) => entry.clan_type || 'cla';
-// Seções em que cada ficha tem um tipo: coluna, opções e valor atual.
-export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType] };
+export const PLACE_TYPES = [['continente', 'Continente'], ['pais', 'País'], ['regiao', 'Região'], ['reino', 'Reino'], ['acampamento', 'Acampamento'], ['vilarejo', 'Vilarejo']];
+// Seções em que cada ficha tem um tipo: coluna (nos locais, um campo da ficha), opções e valor atual.
+export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType],
+  localizacao: ['local_tipo', PLACE_TYPES, (e) => e.sheet?.local_tipo ?? ''] };
 // born são os clãs herdados dos pais: calculados na tela, nunca gravados.
 // Uma pessoa pode ter vários clãs e famílias (o primeiro é a coluna clan_id) e várias afiliações.
 export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? []), ...(entry.born ?? [])].filter(Boolean))];
@@ -210,7 +212,7 @@ export function professionIds(entry, entries) {
 }
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
-  return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? 'Sem origem';
+  return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? (typed && kind === 'localizacao' ? 'Sem divisão' : 'Sem origem');
 };
 export function groupAbilities(abilities, entries) {
   const groups = new Map();

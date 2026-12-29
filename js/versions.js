@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.35.0', date: '2026-12-29', title: 'Divisões da localização', changes: [
+    'Cada local pode ser continente, país, região, reino, acampamento ou vilarejo.',
+    'A aba Localização separa os locais por divisão e permite filtrar por ela.'] },
   { version: '0.34.0', date: '2026-12-29', title: 'Extintas, desfeitas e nascidos na família', changes: [
     'Famílias, clãs e afiliações podem ser marcados como extintos ou desfeitos.',
     'Família ou clã sem nenhum membro vivo fica extinto sozinho.',
