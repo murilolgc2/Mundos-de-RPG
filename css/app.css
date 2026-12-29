@@ -268,3 +268,4 @@ form.with-side>.actions [data-save]{order:-1}
 .picker .missed,.picker.missed{display:none!important}
 .pick-search{margin:0 0 .75rem}
 @media(max-width:700px){dialog.wide form.with-side{display:block}dialog.wide form.with-side>.actions{bottom:-1rem;top:auto;width:auto;flex-direction:row;background:var(--paper);border:0;border-top:1px solid var(--line);border-radius:0;padding:.75rem 0;justify-content:flex-end}form.with-side>.actions [data-save]{order:0}}
+.blocks>section.paper.element{padding:1rem 1.25rem}

@@ -1,5 +1,12 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  {
+    version: '0.30.0', date: '2026-12-29', title: 'Arcanos, feitiços e elementos das raças',
+    changes: ['Os elementos ganharam a aba Arcanos, com a runa e o grau de complexidade (1 a 10). Elemento não tem tipo nem conta como magia aprendida.',
+      'As habilidades mágicas agora são feitiços e pedem um elemento base. Os antigos, sem elemento, ficam em “A classificar”.',
+      'A raça pode definir quantos e quais elementos iniciais personagens e NPCs escolhem.',
+      'O mestre e o adm podem dar elementos além dos que a raça permite.'],
+  },
   { version: '0.29.0', date: '2026-12-28', title: 'Janelas mais limpas', changes: [
     'Salvar e Cancelar ficam num bloco ao lado, sempre à vista.',
     'Listas longas viram grupos que abrem e fecham, com contagem e pesquisa.',

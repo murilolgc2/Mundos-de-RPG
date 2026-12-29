@@ -8,7 +8,7 @@ import { remap, match } from './remap.js';
 
 const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo');
 const ENTRY = ['name', 'item_type', 'clan_type', 'succession', 'hidden', 'crop'];
-const ABILITY = ['name', 'type', 'category', 'tag', 'element', 'hidden', 'crop'];
+const ABILITY = ['name', 'type', 'category', 'tag', 'hidden', 'crop'];
 const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
 // O banco entrega no máximo mil linhas por vez.
 const rows = async (table, rpg) => {
@@ -92,6 +92,7 @@ export async function run(source, target, { tabs: picked, update, seesHidden }, 
   for (const { table, row, old } of written) {
     const changes = { description: moveImages(remap(row.description, map, known), moved) };
     if (table === 'abilities' && row.parent_id && map.has(row.parent_id)) changes.parent_id = map.get(row.parent_id);
+    if (table === 'abilities' && row.element_id && map.has(row.element_id)) changes.element_id = map.get(row.element_id);
     if (table === 'entries') {
       Object.assign(changes, { sheet: remap(row.sheet ?? {}, map, known), race_id: map.get(row.race_id) ?? old?.race_id ?? null, clan_id: map.get(row.clan_id) ?? old?.clan_id ?? null });
     }

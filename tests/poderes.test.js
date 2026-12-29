@@ -45,11 +45,21 @@ test('uma pessoa pode ter vários pets, cada um com o seu quadro', async () => {
   assert.deepEqual(sheetCards(entry, byId).filter((c) => c.key === 'pet').map((c) => c.name), ['Lobo', 'Corvo']);
 });
 
-test('a runa monta elementos, subelementos e magias que também são elementos', async () => {
+test('a runa monta elementos e subelementos', async () => {
   const { elementTree } = await import('../js/lib.js');
   const entries = [{ id: 'f', kind: 'magia', name: 'Fogo' }, { id: 'l', kind: 'magia', name: 'Lava', sheet: { origem_id: 'f' } }, { id: 'x', kind: 'magia', name: 'Solto', sheet: { origem_id: 'sumiu' } }];
-  const abilities = [{ id: 'c', entry_id: 'f', name: 'Chama', element: true }, { id: 'm', entry_id: 'f', parent_id: 'c', name: 'Brasa' },
-    { id: 'n', entry_id: 'f', parent_id: 'm', name: 'Cinza', element: true }, { id: 'o', entry_id: 'l', name: 'Obsidiana', element: true }];
   const shape = (nodes) => nodes.map((n) => [n.name, shape(n.moons)]);
-  assert.deepEqual(shape(elementTree(entries, abilities)), [['Fogo', [['Lava', [['Obsidiana', []]]], ['Chama', [['Cinza', []]]]]], ['Solto', []]]);
+  assert.deepEqual(shape(elementTree(entries)), [['Fogo', [['Lava', []]]], ['Solto', []]]);
+});
+
+test('a raça diz quantos e quais elementos o personagem escolhe', async () => {
+  const { elementRule } = await import('../js/rules.js');
+  const byId = { elfo: { id: 'elfo', sheet: { elementos_max: '2', elementos_opcoes: ['f', 'a'] } },
+    alto: { id: 'alto', sheet: { origem_id: 'elfo', origem_tipo: 'subdivisao' } },
+    anao: { id: 'anao', sheet: { elementos_max: '1', elementos_opcoes: ['t'] } },
+    humano: { id: 'humano', sheet: {} }, gnomo: { id: 'gnomo', sheet: { elementos_max: '0' } } };
+  assert.equal(elementRule({ race_id: 'humano', sheet: {} }, byId), null);
+  assert.deepEqual(elementRule({ race_id: 'alto' }, byId), { max: 2, options: ['f', 'a'] });
+  assert.deepEqual(elementRule({ race_id: 'anao', sheet: { raca2_id: 'elfo' } }, byId), { max: 2, options: ['t', 'f', 'a'] });
+  assert.deepEqual(elementRule({ race_id: 'gnomo' }, byId), { max: 0, options: null });
 });

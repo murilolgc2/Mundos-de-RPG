@@ -15,6 +15,21 @@ export function raceRules(ids, byId) {
   const allowed = new Set(races.flatMap((r) => r.sheet?.sexos?.length ? r.sheet.sexos : SEXES.map((s) => s[0])));
   return { max: !immortal && ages.length ? Math.max(...ages) : null, immortal, sexes: SEXES.map((s) => s[0]).filter((s) => !races.length || allowed.has(s)) };
 }
+// Elementos iniciais que as raças permitem: { max, options } (null em cada um é "sem limite") ou null sem regra.
+// Evolução e subdivisão sem regra própria seguem a raça de cima; o híbrido soma as opções e fica com o maior número.
+export function elementRule(entry, byId) {
+  const has = (r) => String(r.sheet?.elementos_max ?? '') !== '' || r.sheet?.elementos_opcoes?.length;
+  const config = (race, seen = new Set()) => {
+    if (!race || seen.has(race.id)) return null;
+    seen.add(race.id);
+    return has(race) ? race.sheet : config(byId[race.sheet?.origem_id], seen);
+  };
+  const rules = [entry.race_id, entry.sheet?.raca2_id].map((id) => config(byId[id])).filter(Boolean);
+  if (!rules.length) return null;
+  const limits = rules.filter((r) => String(r.elementos_max ?? '') !== '').map((r) => Number(r.elementos_max));
+  return { max: limits.length ? Math.max(...limits) : null,
+    options: rules.some((r) => !r.elementos_opcoes?.length) ? null : [...new Set(rules.flatMap((r) => r.elementos_opcoes))] };
+}
 export const ageText = (age, immortal) => [String(age ?? '').trim() ? `${String(age).trim()} anos` : '', immortal ? '∞' : ''].filter(Boolean).join(' ');
 
 const dead = (p) => p.sheet?.estado === 'morto';

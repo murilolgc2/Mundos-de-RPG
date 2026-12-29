@@ -4,7 +4,7 @@ export const SECTIONS = [
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
 // Fichas que não têm aba própria no menu: ficam dentro de “Habilidades aprendidas”.
-export const HIDDEN = [['magia', 'Elementos mágicos', '✦'], ['artes-marciais', 'Artes marciais', '✊'], ['profissoes', 'Profissões', '⚒'], ['habilidades', 'Habilidades', '★']];
+export const HIDDEN = [['magia', 'Arcanos', '✦'], ['artes-marciais', 'Artes marciais', '✊'], ['profissoes', 'Profissões', '⚒'], ['habilidades', 'Habilidades', '★']];
 export const LEARNED = ['magia', 'artes-marciais', 'profissoes'];
 export const findSection = (slug) => [...SECTIONS.flatMap((g) => g.items), ...HIDDEN].find((i) => i[0] === slug);
 // Escolher a aba das aprendidas leva junto os elementos, as artes e as profissões.
@@ -155,42 +155,31 @@ export function balance(cards) {
   return [left, right];
 }
 
-const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Magia'], ['artes-marciais', 'Treino'], ['profissoes', 'Profissão'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição'],
+const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Elemento'], ['artes-marciais', 'Treino'], ['profissoes', 'Profissão'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição'],
   ['armas', 'Equipamento'], ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização']];
 export const ABILITY_TYPES = ['Passivo', 'Auxiliar', 'Controle', 'Ataque', 'Transformação'];
 // O que a habilidade é: aprendida (mágica, física ou de profissão), genética, bênção ou maldição.
-export const ABILITY_CATEGORIES = [['magia', 'Aprendida mágica'], ['artes-marciais', 'Aprendida física'], ['profissoes', 'De profissão'], ['genetica', 'Genética'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição']];
-// Etiqueta, e de que categoria ela é. Magia livre e estilo podem ter outras habilidades dentro.
-export const TAGS = [['feitico', 'Feitiço específico', 'magia'], ['livre', 'Magia livre', 'magia'], ['tecnica', 'Técnica', 'artes-marciais'], ['estilo', 'Estilo de luta', 'artes-marciais']];
-export const holds = (a) => a.tag === 'livre' || a.tag === 'estilo';
+export const ABILITY_CATEGORIES = [['magia', 'Feitiço'], ['artes-marciais', 'Aprendida física'], ['profissoes', 'De profissão'], ['genetica', 'Genética'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição']];
+// Etiqueta, e de que categoria ela é. Estilo de luta pode ter técnicas dentro.
+export const TAGS = [['tecnica', 'Técnica', 'artes-marciais'], ['estilo', 'Estilo de luta', 'artes-marciais']];
+export const holds = (a) => a.tag === 'estilo';
 // Só estas fichas podem ser origem de uma habilidade.
 export const ORIGIN_KINDS = ['racas', 'magia', 'artes-marciais', 'profissoes', 'dadivas', 'maldicoes', 'clas', 'personagens', 'npcs', 'armas'];
 // Fichas de poder. O que nasce nelas ganha a categoria sozinho; bênçãos e maldições têm uma superior.
 export const POWERS = {
-  magia: { top: 'Elemento', sub: 'Subelemento', subs: 'Elementos dentro dele', one: 'magia' },
+  magia: { top: 'Elemento', sub: 'Subelemento', subs: 'Elementos dentro dele', one: 'feitiço' },
   'artes-marciais': { top: 'Arte marcial', one: 'habilidade' },
   profissoes: { top: 'Profissão', one: 'habilidade' },
   dadivas: { top: 'Bênção superior', sub: 'Bênção', subs: 'Bênçãos dela', one: 'bênção' },
   maldicoes: { top: 'Maldição superior', sub: 'Maldição', subs: 'Maldições dela', one: 'maldição' },
 };
-// Elementos na runa: os cadastrados (um pode estar dentro de outro) e as magias marcadas como elemento.
-export function elementTree(entries, abilities) {
+// Graus de complexidade de um elemento.
+export const GRADES = Array.from({ length: 10 }, (_, i) => String(i + 1));
+// Elementos na runa: um pode estar dentro de outro.
+export function elementTree(entries) {
   const elements = entries.filter((e) => e.kind === 'magia');
   const ids = new Set(elements.map((e) => e.id));
-  const byId = Object.fromEntries(abilities.map((a) => [a.id, a]));
-  // A magia-elemento gira em volta da magia-elemento acima dela; sem nenhuma, em volta do elemento.
-  const above = (a) => {
-    const seen = new Set();
-    for (let p = byId[a.parent_id]; p && !seen.has(p.id); p = byId[p.parent_id]) {
-      if (p.element) return p.id;
-      seen.add(p.id);
-    }
-    return a.entry_id;
-  };
-  const nodes = [
-    ...elements.map((e) => ({ id: e.id, name: e.name, entry: e, row: e, up: ids.has(e.sheet?.origem_id) ? e.sheet.origem_id : null })),
-    ...abilities.filter((a) => a.element).map((a) => ({ id: a.id, name: a.name, block: a.entry_id, row: a, up: above(a) })),
-  ];
+  const nodes = elements.map((e) => ({ id: e.id, name: e.name, entry: e, row: e, up: ids.has(e.sheet?.origem_id) ? e.sheet.origem_id : null }));
   const seen = new Set();
   const build = (node) => { seen.add(node.id); return { ...node, moons: nodes.filter((n) => n.up === node.id && !seen.has(n.id)).map(build) }; };
   return nodes.filter((n) => !n.up).map(build);

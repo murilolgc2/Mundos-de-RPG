@@ -46,7 +46,7 @@ test('ficha: os dois lados ficam com no máximo um de diferença', () => {
 test('habilidades agrupadas pela origem, raça primeiro', () => {
   const entries = [{ id: 'm', kind: 'magia', name: 'Fogo' }, { id: 'r', kind: 'racas', name: 'Oni' }];
   const groups = groupAbilities([{ id: 1, entry_id: null }, { id: 2, entry_id: 'm' }, { id: 3, entry_id: 'r' }, { id: 4, entry_id: 'r' }, { id: 5, entry_id: 'sumiu' }], entries);
-  assert.deepEqual(groups.map((g) => [g.label, g.entry?.name, g.list.map((a) => a.id)]), [['Raça', 'Oni', [3, 4]], ['Magia', 'Fogo', [2]], ['Sem origem', undefined, [1, 5]]]);
+  assert.deepEqual(groups.map((g) => [g.label, g.entry?.name, g.list.map((a) => a.id)]), [['Raça', 'Oni', [3, 4]], ['Elemento', 'Fogo', [2]], ['Sem origem', undefined, [1, 5]]]);
 });
 test('a descrição na ficha para na primeira estrofe', () => {
   const [card] = sheetCards({ sheet: { prof_nome: 'P', prof_desc: '## Título\nLinha um\nLinha **dois**\n\nOutra estrofe' } }, {});

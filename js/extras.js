@@ -4,7 +4,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS } from './lib.js';
 import { saveEntry } from './vitals.js';
-import { leaderProblem, formCount, raceForms, MAX_FORMS } from './rules.js';
+import { leaderProblem, elementRule, formCount, raceForms, MAX_FORMS } from './rules.js';
 import { creationEdges } from './family.js';
 import { upload, removeImages } from './images.js';
 import { thumb } from './crop.js';
@@ -15,7 +15,7 @@ const chosenOf = (form, name) => [...form.querySelectorAll(`[name="${name}"]:che
 const clean = (sheet) => Object.fromEntries(Object.entries(sheet).filter(([, v]) => v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
 
 // Vários clãs, famílias e afiliações. O que o usuário não enxerga continua ligado.
-export function editLinks(root, entry, entries, abilities, done) {
+export function editLinks(root, entry, entries, manager, done) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const clans = entries.filter((e) => e.kind === 'clas');
   const groups = entries.filter((e) => e.kind === 'afiliacoes');
@@ -23,11 +23,21 @@ export function editLinks(root, entry, entries, abilities, done) {
   const joined = affiliations(entry);
   const unseenClans = mine.filter((id) => !byId[id]);
   const unseenAfils = joined.filter((a) => !byId[a.id]);
-  // Um elemento é um elemento cadastrado ou uma magia livre marcada como elemento.
-  const inner = abilities.filter((a) => a.element);
-  const magics = [...entries.filter((e) => e.kind === 'magia'), ...inner];
+  // A raça diz quais e quantos elementos se escolhe; o mestre ou adm pode dar outros por fora.
+  const magics = entries.filter((e) => e.kind === 'magia');
   const elements = entry.sheet?.elementos ?? [];
   const unseenElements = elements.filter((id) => !magics.some((m) => m.id === id));
+  const rule = elementRule(entry, byId);
+  const given = new Set((entry.sheet?.elementos_extras ?? []).filter((id) => elements.includes(id)));
+  const allowed = magics.filter((m) => !rule?.options || rule.options.includes(m.id) || (elements.includes(m.id) && !given.has(m.id)));
+  const own = allowed.filter((m) => !given.has(m.id));
+  const granted = magics.filter((m) => given.has(m.id));
+  const limit = rule?.max != null ? `A raça permite ${rule.max} ${rule.max === 1 ? 'elemento inicial' : 'elementos iniciais'}.` : '';
+  const none = '<p class="muted">Cadastre os elementos em Habilidades aprendidas, na aba Arcanos.</p>';
+  const choice = `<fieldset><legend>Elementos</legend>${limit ? `<p class="muted">${limit}</p>` : ''}${own.map((m) => check('elemento', m.id, elements.includes(m.id), esc(m.name))).join('') || (magics.length ? '<p class="muted">Nenhum disponível para esta raça.</p>' : none)}</fieldset>`;
+  const extra = !rule ? ''
+    : manager ? `<fieldset><legend>Elementos extras, dados pelo mestre ou adm</legend>${magics.map((m) => check('extra', m.id, given.has(m.id), esc(m.name))).join('') || none}</fieldset>`
+      : granted.length ? `<p><strong>Dados pelo mestre:</strong> ${granted.map((m) => esc(m.name)).join(', ')}</p>` : '';
   const trades = entries.filter((e) => e.kind === 'profissoes');
   const myTrades = professionIds(entry, entries);
   const unseenTrades = myTrades.filter((id) => !trades.some((t) => t.id === id));
@@ -41,7 +51,7 @@ export function editLinks(root, entry, entries, abilities, done) {
     <fieldset><legend>Pets</legend>${beasts.map((b) => check('pet', b.id, myPets.includes(b.id), esc(b.name))).join('') || '<p class="muted">Cadastre os pets no Bestiário.</p>'}</fieldset>
     <fieldset><legend>Afiliações</legend>${groups.map((g) => { const a = joined.find((x) => x.id === g.id); return `<div class="affiliation">${check('afil', g.id, !!a, esc(g.name))}
       <input aria-label="Cargo em ${esc(g.name)}" placeholder="Cargo" maxlength="80" name="cargo_${g.id}" value="${esc(a?.cargo)}"></div>`; }).join('') || '<p class="muted">Nada cadastrado ainda.</p>'}</fieldset>
-    <fieldset><legend>Elementos</legend>${magics.map((m) => check('elemento', m.id, elements.includes(m.id), esc(m.name))).join('') || '<p class="muted">Cadastre os elementos em Habilidades aprendidas.</p>'}</fieldset>
+    ${choice}${extra}
     <fieldset><legend>Profissões</legend>${trades.map((t) => check('profissao', t.id, myTrades.includes(t.id), esc(t.name))).join('') || '<p class="muted">Cadastre as profissões em Habilidades aprendidas.</p>'}</fieldset>
     ${ACTIONS}</form>`, async (el) => {
     const picked = [...chosenOf(el, 'clan'), ...unseenClans];
@@ -52,10 +62,16 @@ export function editLinks(root, entry, entries, abilities, done) {
     const afils = [...chosenOf(el, 'afil').map((id) => ({ id, cargo: el.elements[`cargo_${id}`].value.trim() })), ...unseenAfils];
     const problem = main !== entry.clan_id && main ? leaderProblem(entry.sheet, byId[main]) : '';
     if (problem) { toast(problem); return false; }
+    const picks = chosenOf(el, 'elemento');
+    // Sem regra de raça não há extras; para o jogador, os que o mestre deu continuam como estão.
+    const extras = !rule ? [] : manager ? chosenOf(el, 'extra') : [...given];
+    const added = picks.filter((id) => !elements.includes(id));
+    const initial = picks.filter((id) => !extras.includes(id)).length;
+    if (!manager && rule?.max != null && added.length && initial > rule.max) { toast(limit); return false; }
     const pets = [...chosenOf(el, 'pet'), ...unseenPets];
     const sheet = clean({ ...entry.sheet, pet_id: pets[0], pets: pets.slice(1), clas: picked.filter((id) => id !== main), nome_cla: nomeCla, nome_familia: nomeFamilia,
       afil_id: afils[0]?.id, afil_cargo: afils[0]?.cargo, afils: afils.slice(1),
-      elementos: [...chosenOf(el, 'elemento'), ...unseenElements], profissoes: [...chosenOf(el, 'profissao'), ...unseenTrades] });
+      elementos: [...new Set([...picks, ...extras, ...unseenElements])], elementos_extras: extras, profissoes: [...chosenOf(el, 'profissao'), ...unseenTrades] });
     // A lista passa a valer no lugar da escolha única da ficha.
     delete sheet.prof_id;
     if (!main) delete sheet.lideranca;
@@ -91,7 +107,9 @@ export function chooseOrigin(root, entry, groups, entries, done) {
         const habilidades = [...new Set([...(old.sheet?.habilidades ?? []), ...moved])];
         if (!await saveEntry(old, { sheet: { ...old.sheet, habilidades } })) return false;
       }
-      const { data, error } = await db.from('abilities').update({ entry_id: entry.id, parent_id: null }).in('id', moved).select('id');
+      // Num elemento, viram feitiços com ele de base; quem já nasce em outro elemento passa para este.
+      const changes = { entry_id: entry.id, parent_id: null, ...(entry.kind === 'magia' ? { category: 'magia', element_id: entry.id } : {}) };
+      const { data, error } = await db.from('abilities').update(changes).in('id', moved).select('id');
       if (error || data.length !== moved.length) { toast('Não foi possível trazer todas.'); return false; }
     }
     done();
