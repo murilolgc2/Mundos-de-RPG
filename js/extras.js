@@ -48,7 +48,7 @@ export function editLinks(root, entry, entries, manager, done) {
   const unseenPets = myPets.filter((id) => !beasts.some((b) => b.id === id));
   const dialog = openDialog(root, `<form><h2>Famílias, clãs, pets e vínculos</h2>
     ${born.length ? `<p class="muted">Por nascimento: ${born.map((id) => esc(byId[id]?.name ?? 'Ficha oculta')).join(', ')}.</p>` : ''}
-    <fieldset><legend>Clãs e famílias</legend>${clans.filter((c) => !born.includes(c.id)).map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || '<p class="muted">${born.length ? 'Nenhum outro.' : 'Nada cadastrado ainda.'}</p>'}</fieldset>
+    <fieldset><legend>Clãs e famílias</legend>${clans.filter((c) => !born.includes(c.id)).map((c) => check('clan', c.id, mine.includes(c.id), `${esc(c.name)} <small class="muted">${clanType(c) === 'familia' ? 'Família' : 'Clã'}</small>`)).join('') || `<p class="muted">${born.length ? 'Nenhum outro.' : 'Nada cadastrado ainda.'}</p>`}</fieldset>
     <label>Clã que aparece antes do nome<select name="nome_cla"></select></label>
     <label>Família que aparece depois do nome<select name="nome_familia"></select></label>
     <fieldset><legend>Pets</legend>${beasts.map((b) => check('pet', b.id, myPets.includes(b.id), esc(b.name))).join('') || '<p class="muted">Cadastre os pets no Bestiário.</p>'}</fieldset>
