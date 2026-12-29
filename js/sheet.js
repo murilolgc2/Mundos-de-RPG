@@ -21,7 +21,7 @@ const ICONS = {
 };
 ICONS.armadura2 = ICONS.armadura;
 ICONS.artefato2 = ICONS.artefato;
-const COUNTERS = [['nivel', 'Nível'], ['xp', 'XP'], ['xp_prox', 'XP necessário'], ['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
+const COUNTERS = [['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
 // ref(ficha) devolve o link (ou o nome travado, se oculta). view troca título e imagem na transformação.
 export function sheetHtml(entry, picture, byId, ref, title, { name, heading }) {

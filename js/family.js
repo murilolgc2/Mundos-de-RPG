@@ -1,6 +1,13 @@
 // Parentesco calculado a partir das ligações. Cada linha diz: "relative_id é <role> de person_id".
-export const ROLES = [['pai', 'Pai'], ['mae', 'Mãe'], ['filho', 'Filho'], ['filha', 'Filha'], ['esposo', 'Esposo'], ['esposa', 'Esposa'],
-  ['ex_esposo', 'Ex-esposo'], ['ex_esposa', 'Ex-esposa'], ['amante', 'Amante'], ['primo', 'Primo'], ['prima', 'Prima'], ['tio', 'Tio'], ['tia', 'Tia'], ['avo', 'Avô'], ['avo_f', 'Avó'], ['bisavo', 'Bisavô'], ['bisavo_f', 'Bisavó'], ['tataravo', 'Tataravô'], ['tataravo_f', 'Tataravó'], ['irmao', 'Irmão'], ['irma', 'Irmã'], ['criador', 'Criador(a)'], ['criacao', 'Criação']];
+// As opções ficam no masculino; o que é gravado e mostrado segue o sexo de quem foi escolhido.
+export const ROLES = [['pai', 'Pai'], ['filho', 'Filho'], ['irmao', 'Irmão'], ['esposo', 'Esposo'], ['ex_esposo', 'Ex-esposo'], ['viuvo', 'Viúvo'], ['amante', 'Amante'],
+  ['sogro', 'Sogro'], ['ex_sogro', 'Ex-sogro'], ['cunhado', 'Cunhado'], ['ex_cunhado', 'Ex-cunhado'], ['tio', 'Tio'], ['avo', 'Avô'], ['bisavo', 'Bisavô'], ['tataravo', 'Tataravô'], ['primo', 'Primo'],
+  ['criador', 'Criador'], ['criacao', 'Criação']];
+const FEMALE = { pai: 'mae', filho: 'filha', irmao: 'irma', esposo: 'esposa', ex_esposo: 'ex_esposa', viuvo: 'viuva', sogro: 'sogra', ex_sogro: 'ex_sogra',
+  cunhado: 'cunhada', ex_cunhado: 'ex_cunhada', tio: 'tia', avo: 'avo_f', bisavo: 'bisavo_f', tataravo: 'tataravo_f', primo: 'prima' };
+export const storedRole = (role, sex) => (sex === 'f' && FEMALE[role]) || role;
+export const IN_LAW = ['sogro', 'sogra', 'ex_sogro', 'ex_sogra', 'cunhado', 'cunhada', 'ex_cunhado', 'ex_cunhada'];
+const PARENT_IN_LAW = ['sogro', 'sogra', 'ex_sogro', 'ex_sogra'];
 export const SIBLING = ['irmao', 'irma'];
 export const CREATION = ['criador', 'criacao'];
 // Criador → criação. Não é laço de sangue: não entra no parentesco de família nem na sucessão.
@@ -28,7 +35,7 @@ export const bloodEdges = (rows) => {
   return [...parentEdges(rows), ...siblings.flatMap((r) => [r.person_id, r.relative_id]
     .map((child) => ({ parent: `~${r.id ?? r.person_id + r.relative_id}`, child, adopted: false }))), ...guessed];
 };
-export const COUPLE = ['esposo', 'esposa', 'ex_esposo', 'ex_esposa', 'amante'];
+export const COUPLE = ['esposo', 'esposa', 'ex_esposo', 'ex_esposa', 'viuvo', 'viuva', 'amante'];
 const PARTNER = { esposo: ['Esposo', 'Esposa', 'Cônjuge'], ex: ['Ex-esposo', 'Ex-esposa', 'Ex-cônjuge'], amante: ['Amante', 'Amante', 'Amante'] };
 const between = (r, a, b) => (r.person_id === a && r.relative_id === b) || (r.person_id === b && r.relative_id === a);
 const UP = ['pai', 'mae'];
@@ -46,8 +53,8 @@ export const parentEdges = (rows) => rows.flatMap((r) => UP.includes(r.role) ? [
 function gender(rows, id, sexes) {
   if (sexes[id]) return sexes[id] === 'f' ? 1 : 0;
   const roles = rows.filter((r) => r.relative_id === id).map((r) => r.role);
-  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'irmao', ...ELDER_M].includes(role))) return 0;
-  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa', 'irma', ...ELDER_F].includes(role)) ? 1 : 2;
+  if (roles.some((role) => ['pai', 'filho', 'primo', 'esposo', 'ex_esposo', 'viuvo', 'sogro', 'ex_sogro', 'cunhado', 'ex_cunhado', 'irmao', ...ELDER_M].includes(role))) return 0;
+  return roles.some((role) => ['mae', 'filha', 'prima', 'esposa', 'ex_esposa', 'viuva', 'sogra', 'ex_sogra', 'cunhada', 'ex_cunhada', 'irma', ...ELDER_F].includes(role)) ? 1 : 2;
 }
 
 // Antepassados (ou descendentes) de alguém, com a distância em gerações. Visita cada um uma vez.
@@ -66,7 +73,7 @@ const UNCLES = [['Tio', 'Tia', 'Tio(a)'], ['Tio-avô', 'Tia-avó', 'Tio(a)-avô(
 const NEPHEWS = [['Sobrinho', 'Sobrinha', 'Sobrinho(a)'], ['Sobrinho-neto', 'Sobrinha-neta', 'Sobrinho(a)-neto(a)'], ['Sobrinho-bisneto', 'Sobrinha-bisneta', 'Sobrinho(a)-bisneto(a)']];
 
 // O que "other" é de "id". Devolve null quando não há parentesco conhecido.
-export function kinship(rows, id, other, sexes = {}) {
+export function kinship(rows, id, other, sexes = {}, dead = new Set()) {
   if (id === other) return null;
   let blood = bloodKin(rows, id, other, sexes);
   const made = creationEdges(rows).find((e) => (e.parent === id && e.child === other) || (e.parent === other && e.child === id));
@@ -74,11 +81,42 @@ export function kinship(rows, id, other, sexes = {}) {
     const word = made.child === other ? 'Criação' : ['Criador', 'Criadora', 'Criador(a)'][gender(rows, other, sexes)];
     blood = blood ? `${word} (${blood})` : word;
   }
+  const g = gender(rows, other, sexes);
+  const with_ = (label) => (blood ? `${label} (${blood})` : label);
   const couple = rows.find((r) => COUPLE.includes(r.role) && between(r, id, other));
-  if (!couple) return blood;
-  const kind = couple.role === 'amante' ? 'amante' : couple.role.startsWith('ex_') ? 'ex' : 'esposo';
-  const label = PARTNER[kind][gender(rows, other, sexes)];
-  return blood ? `${label} (${blood})` : label;
+  if (couple) {
+    const widow = ['Viúvo', 'Viúva', 'Viúvo(a)'][g];
+    const late = ['Falecido esposo', 'Falecida esposa', 'Cônjuge falecido'][g];
+    if (couple.role.startsWith('viuv')) return with_(couple.relative_id === other ? widow : late);
+    const kind = couple.role === 'amante' ? 'amante' : couple.role.startsWith('ex_') ? 'ex' : 'esposo';
+    // Casal em que só um morreu: quem ficou é viúvo.
+    if (kind === 'esposo' && dead.has(id) !== dead.has(other)) return with_(dead.has(id) ? widow : late);
+    return with_(PARTNER[kind][g]);
+  }
+  const marked = rows.find((r) => IN_LAW.includes(r.role) && between(r, id, other));
+  if (marked) {
+    const words = !PARENT_IN_LAW.includes(marked.role) ? ['Cunhado', 'Cunhada', 'Cunhado(a)']
+      : marked.person_id === id ? ['Sogro', 'Sogra', 'Sogro(a)'] : ['Genro', 'Nora', 'Genro/nora'];
+    return with_(marked.role.startsWith('ex_') ? `Ex-${words[g].toLowerCase()}` : words[g]);
+  }
+  return blood ?? inLaw(rows, id, other, g);
+}
+
+// Sogros, genros e cunhados que saem sozinhos dos casais e do sangue.
+function inLaw(rows, id, other, g) {
+  const edges = bloodEdges(rows);
+  const parents = (x) => edges.filter((e) => e.child === x).map((e) => e.parent);
+  const siblings = (x) => { const mine = new Set(parents(x)); return edges.filter((e) => mine.has(e.parent) && e.child !== x).map((e) => e.child); };
+  for (const ex of [false, true]) {
+    const roles = ex ? ['ex_esposo', 'ex_esposa'] : ['esposo', 'esposa', 'viuvo', 'viuva'];
+    const partners = (x) => rows.filter((r) => roles.includes(r.role) && (r.person_id === x || r.relative_id === x))
+      .map((r) => (r.person_id === x ? r.relative_id : r.person_id));
+    const say = (words) => (ex ? `Ex-${words[g].toLowerCase()}` : words[g]);
+    if (partners(id).some((p) => parents(p).includes(other))) return say(['Sogro', 'Sogra', 'Sogro(a)']);
+    if (partners(other).some((p) => parents(p).includes(id))) return say(['Genro', 'Nora', 'Genro/nora']);
+    if (partners(id).some((p) => siblings(p).includes(other)) || siblings(id).some((s) => partners(s).includes(other))) return say(['Cunhado', 'Cunhada', 'Cunhado(a)']);
+  }
+  return null;
 }
 
 function bloodKin(rows, id, other, sexes) {
@@ -130,6 +168,8 @@ export function generations(all, members, ages = {}, focus = members[0]) {
   const join = (a, b) => { if (a !== b && links.has(a) && links.has(b)) { links.get(a).add(b); links.get(b).add(a); } };
   for (const r of rows) if (COUPLE.includes(r.role)) join(r.person_id, r.relative_id);
   const lineage = (x, y) => reach(inside, x).has(y) || reach(inside, y).has(x);
+  // Cunhados marcados ficam na mesma linha.
+  for (const r of rows) if (r.role.endsWith('cunhado') || r.role.endsWith('cunhada')) if (!lineage(r.person_id, r.relative_id)) join(r.person_id, r.relative_id);
   for (const r of rows) if (SIBLING.includes(r.role) && !lineage(r.person_id, r.relative_id)) join(r.person_id, r.relative_id);
   for (const e of inside) for (const o of inside) if (o.child === e.child && !lineage(e.parent, o.parent)) join(e.parent, o.parent);
 
@@ -148,7 +188,8 @@ export function generations(all, members, ages = {}, focus = members[0]) {
     groups.push(list);
   }
   // Tios e avós marcados à mão não são pais, mas ficam as suas gerações acima.
-  const elders = rows.filter((r) => ELDER.includes(r.role) && ids.has(r.person_id) && ids.has(r.relative_id)).map((r) => ({ parent: r.relative_id, child: r.person_id, gap: ELDERS[r.role] }));
+  const elders = rows.filter((r) => (ELDER.includes(r.role) || PARENT_IN_LAW.includes(r.role)) && ids.has(r.person_id) && ids.has(r.relative_id))
+    .map((r) => ({ parent: r.relative_id, child: r.person_id, gap: ELDERS[r.role] ?? 1 }));
   const above2 = [...inside, ...elders];
   const between2 = above2.map((e) => [group.get(e.parent), group.get(e.child), e.gap ?? 1]).filter(([p, c]) => p !== c);
   const level = groups.map(() => 0);

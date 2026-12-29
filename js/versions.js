@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.32.0', date: '2026-12-29', title: 'Família de casamento e buscas', changes: [
+    'A ficha do personagem não tem mais nível nem XP.',
+    'A árvore ganhou viúvo, sogro, ex-sogro, cunhado e ex-cunhado. Sogros, genros, noras e cunhados também aparecem sozinhos a partir dos casais.',
+    'As opções de parentesco ficam no masculino e a árvore ajusta pelo sexo de cada um.',
+    'Na criação, raças e criaturas ficam numa lista separada.',
+    'Listas com muitos itens têm um campo para escrever quem você procura.'] },
   { version: '0.31.0', date: '2026-12-29', title: 'Elemento Primordial', changes: [
     'O centro da runa agora é o elemento Primordial.',
     'As técnicas primordiais aparecem em todos os elementos.'] },

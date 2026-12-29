@@ -75,3 +75,21 @@ test('criação: só o criador aparece, e as criações só no ponto de vista do
   assert.deepEqual(ids(['deus'], 'deus'), ['cria', 'deus', 'outro', 'segunda']);
   assert.deepEqual(ids(['deus'], 'outro'), ['deus', 'outro']);
 });
+
+test('sogros, genros e cunhados saem dos casais; viúvo vem da morte de um deles', async () => {
+  const { kinship, storedRole } = await import('../js/family.js');
+  const r = (person_id, role, relative_id) => ({ id: `${person_id}-${role}-${relative_id}`, person_id, role, relative_id, adopted: false });
+  const rows = [r('eu', 'esposa', 'bia'), r('bia', 'pai', 'sergio'), r('leo', 'pai', 'sergio'), r('eu', 'ex_esposa', 'cida'), r('cida', 'mae', 'dora')];
+  const sexes = { eu: 'm', bia: 'f', sergio: 'm', leo: 'm', dora: 'f' };
+  assert.equal(kinship(rows, 'eu', 'sergio', sexes), 'Sogro');
+  assert.equal(kinship(rows, 'sergio', 'eu', sexes), 'Genro');
+  assert.equal(kinship(rows, 'eu', 'leo', sexes), 'Cunhado');
+  assert.equal(kinship(rows, 'eu', 'dora', sexes), 'Ex-sogra');
+  assert.equal(kinship(rows, 'eu', 'bia', sexes, new Set(['eu'])), 'Viúva');
+  assert.equal(kinship(rows, 'eu', 'bia', sexes, new Set(['bia'])), 'Falecida esposa');
+  assert.equal(kinship([r('a', 'viuvo', 'b')], 'a', 'b', { b: 'f' }), 'Viúva');
+  assert.equal(kinship([r('a', 'ex_cunhado', 'b')], 'a', 'b', { b: 'f' }), 'Ex-cunhada');
+  assert.equal(kinship([r('a', 'sogro', 'b')], 'b', 'a', { a: 'f' }), 'Nora');
+  assert.equal(storedRole('pai', 'f'), 'mae');
+  assert.equal(storedRole('pai', 'h'), 'pai');
+});
