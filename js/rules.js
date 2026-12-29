@@ -172,3 +172,49 @@ export function raceForms(entry, byId) {
 // Cada habilidade de transformação que não vem da raça dá mais uma forma. O número posto pelo mestre manda.
 export const formCount = (entry, byId, extra = 0) => Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId) + extra, MAX_FORMS);
 export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
+
+// ---------- status e altura ----------
+export const STATS = [['forca', 'Força'], ['velocidade', 'Velocidade'], ['inteligencia', 'Inteligência'], ['resistencia', 'Resistência'], ['magia', 'Magia']];
+export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano'];
+export const levelText = (n) => (n === null ? '—' : `[${n}] ${LEVELS[n]}`);
+const filled = (v) => String(v ?? '') !== '';
+
+// O valor da raça ou, se ela não define, o da raça de onde veio.
+function raceValue(id, byId, key, seen = new Set()) {
+  const race = byId[id];
+  if (!race || seen.has(id)) return null;
+  seen.add(id);
+  return filled(race.sheet?.[key]) ? Number(race.sheet[key]) : raceValue(race.sheet?.origem_id, byId, key, seen);
+}
+const raceValues = (entry, byId, key) => [entry.race_id, entry.sheet?.raca2_id].map((id) => raceValue(id, byId, key)).filter((n) => n !== null);
+
+// Para cada status, o base recebido da raça (no híbrido, o melhor das duas) e o estágio atual.
+export function statsOf(entry, byId) {
+  return Object.fromEntries(STATS.map(([key]) => {
+    const all = raceValues(entry, byId, `st_${key}`);
+    const base = all.length ? Math.max(...all) : null;
+    const own = entry.sheet?.[`at_${key}`];
+    return [key, { base, now: filled(own) ? Number(own) : base }];
+  }));
+}
+
+export const raceStats = (id, byId) => Object.fromEntries(STATS.map(([key]) => [key, raceValue(id, byId, `st_${key}`)]));
+
+const span = (mins, maxes) => ({ min: mins.length ? Math.min(...mins) : null, max: maxes.length ? Math.max(...maxes) : null });
+export const heightRange = (entry, byId) => span(raceValues(entry, byId, 'altura_min'), raceValues(entry, byId, 'altura_max'));
+// Transformado: junta o que a raça permite com o das habilidades de transformação que a pessoa tem.
+export function formRange(entry, byId, abilities) {
+  const pick = (end) => [...raceValues(entry, byId, `forma_altura_${end}`), ...abilities.map((a) => a[`altura_${end}`]).filter(filled).map(Number)];
+  return span(pick('min'), pick('max'));
+}
+
+export const heightText = (cm) => (filled(cm) ? `${(Number(cm) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m` : '');
+export const rangeText = ({ min, max }) => (min && max ? `${heightText(min)} a ${heightText(max)}` : min ? `a partir de ${heightText(min)}` : max ? `até ${heightText(max)}` : '');
+export function heightProblem(value, { min, max }) {
+  if (!filled(value)) return '';
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) return 'A altura é em centímetros, sem vírgula (ex.: 175).';
+  if (min && n < min) return `A altura fica abaixo do mínimo permitido (${heightText(min)}).`;
+  if (max && n > max) return `A altura passa do máximo permitido (${heightText(max)}).`;
+  return '';
+}

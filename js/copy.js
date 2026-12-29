@@ -8,7 +8,7 @@ import { remap, match } from './remap.js';
 
 const TABS = SECTIONS.flatMap((g) => g.items).filter(([s]) => s !== 'linha-do-tempo');
 const ENTRY = ['name', 'item_type', 'clan_type', 'succession', 'hidden', 'crop'];
-const ABILITY = ['name', 'type', 'category', 'tag', 'hidden', 'crop'];
+const ABILITY = ['name', 'type', 'category', 'tag', 'hidden', 'crop', 'altura_min', 'altura_max'];
 const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
 // O banco entrega no máximo mil linhas por vez.
 const rows = async (table, rpg) => {

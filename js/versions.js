@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.38.0', date: '2026-12-29', title: 'Altura e status', changes: [
+    'As raças têm status base (Força, Velocidade, Inteligência, Resistência e Magia, de 0 a 5) e altura mínima e máxima.',
+    'Personagens e NPCs mostram o status base da raça ao lado do atual. O híbrido fica com o melhor das duas.',
+    'Personagens e NPCs ganham altura, dentro do limite da raça.',
+    'Cada forma transformada tem altura e descrição. O limite vem da raça ou da habilidade de transformação.'] },
   { version: '0.37.0', date: '2026-12-29', title: 'Graus de primo e título de NPC', changes: [
     'O grau do primo, de 1º a 6º, conta as gerações da pessoa abaixo do tio ou tio-avô: filho do meu primo é de 2º grau; filho da minha tia-avó é de 1º.',
     'Os descendentes de um primo marcado à mão continuam a contagem sozinhos.',

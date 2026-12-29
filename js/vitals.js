@@ -2,7 +2,7 @@ import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds } from './lib.js';
-import { SEXES, raceRules, ageText, leaderProblem } from './rules.js';
+import { SEXES, raceRules, ageText, leaderProblem, STATS, LEVELS, levelText, statsOf, heightRange, heightProblem, heightText, rangeText } from './rules.js';
 
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const sexLabel = (v) => SEXES.find((s) => s[0] === v)?.[1];
@@ -10,12 +10,23 @@ const options = (list, chosen) => list.map(([v, t]) => `<option value="${v}" ${v
 const racesOf = (entry) => [entry.race_id, entry.sheet?.raca2_id];
 
 // Linha "Estado, Idade, Sexo" mostrada na ficha de personagens e NPCs.
-export function vitalsHtml(entry, byId, title) {
+export function vitalsHtml(entry, byId, title, form = 0) {
   const data = entry.sheet ?? {};
+  // Transformado, a altura e a descrição são as da forma.
+  const height = form ? data.formas_altura?.[form - 1] : data.altura;
+  const about = form ? data.formas_desc?.[form - 1] : '';
   const immortal = raceRules(racesOf(entry), byId).immortal || (entry.kind === 'npcs' && data.imortal === '1');
-  const items = [['Estado', STATES[data.estado]], ['Idade', ageText(data.idade, immortal)], ['Sexo', sexLabel(data.sexo)]].filter(([, v]) => v);
-  if (!items.length && !title) return '';
-  return `<p class="state">${title ? `<span class="rank">${title}</span>` : ''}${items.map(([k, v]) => `<span>${k}: <strong>${esc(v)}</strong></span>`).join('')}</p>`;
+  const items = [['Estado', STATES[data.estado]], ['Idade', ageText(data.idade, immortal)], ['Sexo', sexLabel(data.sexo)], ['Altura', heightText(height)]].filter(([, v]) => v);
+  const line = items.length || title ? `<p class="state">${title ? `<span class="rank">${title}</span>` : ''}${items.map(([k, v]) => `<span>${k}: <strong>${esc(v)}</strong></span>`).join('')}</p>` : '';
+  const inner = `${about ? `<p class="form-about">${esc(about)}</p>` : ''}${line}${statsHtml(entry, byId)}`;
+  return inner && `<div class="vitals">${inner}</div>`;
+}
+
+function statsHtml(entry, byId) {
+  const stats = statsOf(entry, byId);
+  if (!Object.values(stats).some((s) => s.now !== null)) return '';
+  return `<table class="status"><thead><tr><th>Status</th><th>Base</th><th>Atual</th></tr></thead><tbody>${
+    STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key].base)}</td><td><strong>${levelText(stats[key].now)}</strong></td></tr>`).join('')}</tbody></table>`;
 }
 
 export function vitalsFields(entry) {
@@ -23,6 +34,8 @@ export function vitalsFields(entry) {
   return `<label>Estado<select name="estado">${options([['', 'Não mostrar'], ...Object.entries(STATES)], data.estado)}</select></label>
     <label>Idade<input name="idade" type="number" min="0" step="1" value="${esc(data.idade)}"><small class="muted" data-age-hint></small></label>
     <label>Sexo<select name="sexo"></select></label>
+    <label>Altura em cm<input name="altura" type="number" min="1" step="1" value="${esc(data.altura)}" placeholder="175"><small class="muted" data-height-hint></small></label>
+    <fieldset class="full"><legend>Status atual</legend>${STATS.map(([key, label]) => `<label>${label}<select name="at_${key}">${options([['', 'Igual ao base'], ...LEVELS.map((_, i) => [String(i), levelText(i)])], data[`at_${key}`])}</select><small class="muted" data-base="${key}"></small></label>`).join('')}</fieldset>
     ${entry.kind === 'npcs' ? `<label class="check"><input type="checkbox" name="imortal" value="1" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>` : ''}
     ${clanIds(entry).length ? `<label>Liderança no clã ou família<select name="lideranca">${options([['', 'Nenhuma'], ['chefe', 'Chefe'], ['fundador', 'Fundador(a)']], data.lideranca)}</select></label>`
     : '<input type="hidden" name="lideranca" value="">'}`;
@@ -37,18 +50,29 @@ export function bindVitals(form, entry, byId) {
     form.elements.sexo.innerHTML = options([['', 'Não informado'], ...SEXES.filter((s) => sexes.includes(s[0]))], chosen);
     form.querySelector('[data-age-hint]').textContent = immortal ? 'Raça imortal por idade: sem limite.' : max ? `Máximo da raça: ${max} anos.` : 'A raça não tem idade máxima definida.';
   };
+  const chosenRaces = () => ({ race_id: form.elements.race_id?.value ?? entry.race_id, sheet: { raca2_id: form.elements.raca2_id?.value ?? entry.sheet?.raca2_id } });
+  const paintStats = () => {
+    const range = rangeText(heightRange(chosenRaces(), byId));
+    form.querySelector('[data-height-hint]').textContent = range ? `A raça permite: ${range}.` : 'A raça não limita a altura.';
+    const stats = statsOf(chosenRaces(), byId);
+    for (const [key] of STATS) form.querySelector(`[data-base="${key}"]`).textContent = `Base da raça: ${levelText(stats[key].base)}`;
+  };
   form.addEventListener('change', (e) => {
     if (e.target.name === 'sexo') chosen = e.target.value;
-    if (['race_id', 'raca2_id'].includes(e.target.name)) paint();
+    if (['race_id', 'raca2_id'].includes(e.target.name)) { paint(); paintStats(); }
   });
   form.noValidate = true;
   paint();
+  paintStats();
   return () => {
     const age = form.elements.idade.value;
     const { max } = rules();
     const immortal = form.elements.imortal?.checked;
     if (form.elements.idade.validity.badInput || (age && (Number(age) < 0 || !Number.isInteger(Number(age))))) return 'A idade precisa ser um número inteiro.';
     if (age && max && !immortal && Number(age) > max) return `A idade passa do máximo da raça (${max} anos).`;
+    if (form.elements.altura.validity.badInput) return 'A altura é em centímetros, sem vírgula (ex.: 175).';
+    const tall = heightProblem(form.elements.altura.value, heightRange(chosenRaces(), byId));
+    if (tall) return tall;
     const clan = byId[form.elements.clan_id ? form.elements.clan_id.value : entry.clan_id ?? entry.born?.[0]];
     return leaderProblem({ lideranca: form.elements.lideranca.value, sexo: form.elements.sexo.value, estado: form.elements.estado.value }, clan);
   };
@@ -74,7 +98,7 @@ export function editVitals(root, entry, byId, done) {
     const problem = check();
     if (problem) { toast(problem); return false; }
     const sheet = { ...entry.sheet };
-    for (const key of ['estado', 'idade', 'sexo', 'lideranca']) sheet[key] = el.elements[key].value;
+    for (const key of ['estado', 'idade', 'sexo', 'lideranca', 'altura', ...STATS.map(([k]) => `at_${k}`)]) sheet[key] = el.elements[key].value;
     sheet.imortal = el.elements.imortal.checked ? '1' : '';
     for (const key of Object.keys(sheet)) if (sheet[key] === '') delete sheet[key];
     if (!await saveEntry(entry, { sheet })) return false;

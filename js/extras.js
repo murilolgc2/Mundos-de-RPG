@@ -4,7 +4,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS, isPrimordial } from './lib.js';
 import { saveEntry } from './vitals.js';
-import { leaderProblem, elementRule, formCount, raceForms, MAX_FORMS } from './rules.js';
+import { leaderProblem, elementRule, formCount, raceForms, MAX_FORMS, formRange, rangeText, heightProblem } from './rules.js';
 import { creationEdges } from './family.js';
 import { upload, removeImages } from './images.js';
 import { thumb } from './crop.js';
@@ -140,23 +140,34 @@ export function editEquipment(root, entry, entries, done) {
 }
 
 // As formas além da normal. A segunda fica nos campos antigos; da terceira em diante, em listas.
-export function editForms(root, entry, byId, canCount, done) {
+export function editForms(root, entry, byId, canCount, done, powers = []) {
   const sheet = entry.sheet ?? {};
   const extra = entry.form_images ?? [];
   const titles = sheet.formas_titulos ?? [];
   const standard = raceForms(entry, byId);
+  const range = formRange(entry, byId, powers);
+  const heights = sheet.formas_altura ?? [];
+  const about = sheet.formas_desc ?? [];
   const forms = Array.from({ length: MAX_FORMS - 1 }, (_, i) => {
     const path = i ? extra[i - 1] : entry.alt_image_path;
     return `<fieldset data-form-fields="${i + 2}"><legend>Forma ${i + 2}</legend>
       <label>Título<input name="titulo${i}" maxlength="80" value="${esc(i ? titles[i - 1] : sheet.transf_titulo)}"></label>
+      <label>Altura em cm<input name="altura${i}" type="number" min="1" step="1" value="${esc(heights[i])}"><small class="muted">${rangeText(range) ? `Permitido: ${rangeText(range)}.` : 'Sem limite definido na raça ou na habilidade.'}</small></label>
+      <label>Descrição da forma<textarea name="desc${i}" rows="3" maxlength="500">${esc(about[i])}</textarea></label>
       <label>${path ? 'Trocar a imagem' : 'Imagem'}<input name="image${i}" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label></fieldset>`;
   }).join('');
-  const dialog = openDialog(root, `<form><h2>Formas de ${esc(entry.name)}</h2>
+  const dialog = openDialog(root, `<form novalidate><h2>Formas de ${esc(entry.name)}</h2>
     ${canCount ? `<label>Número de formas, contando a normal<input name="num" type="number" min="1" max="${MAX_FORMS}" placeholder="Da raça: ${standard}" value="${esc(sheet.num_formas)}"><small class="muted">Deixe vazio para seguir a raça.</small></label>`
     : `<p>Número de formas: <strong>${formCount(entry, byId)}</strong> <small class="muted">Só o mestre ou adm muda.</small></p>`}
     ${forms}${ACTIONS}</form>`, async (el) => {
     const num = canCount ? el.elements.num.value.trim() : sheet.num_formas ?? '';
     if (num && !(Number(num) >= 1 && Number(num) <= MAX_FORMS && Number.isInteger(Number(num)))) { toast(`O número de formas vai de 1 a ${MAX_FORMS}.`); return false; }
+    const shown = [...el.querySelectorAll('[data-form-fields]')].map((f, i) => !f.hidden && i).filter((i) => i !== false);
+    for (const i of shown) {
+      const input = el.elements[`altura${i}`];
+      const problem = input.validity.badInput ? 'A altura é em centímetros, sem vírgula (ex.: 175).' : heightProblem(input.value, range);
+      if (problem) { toast(`Forma ${i + 2}: ${problem}`); return false; }
+    }
     const sent = [];
     const replaced = [];
     const images = [entry.alt_image_path ?? null, ...Array.from({ length: MAX_FORMS - 2 }, (_, i) => extra[i] ?? null)];
@@ -170,7 +181,8 @@ export function editForms(root, entry, byId, canCount, done) {
       }
     } catch (err) { await removeImages(sent); toast(err.message); return false; }
     const trim = (list) => list.slice(0, list.findLastIndex(Boolean) + 1);
-    const next = clean({ ...sheet, num_formas: num, transf_titulo: el.elements.titulo0.value.trim(),
+    const each = (name) => trim(images.map((_, i) => el.elements[`${name}${i}`].value.trim()));
+    const next = clean({ ...sheet, formas_altura: each('altura'), formas_desc: each('desc'), num_formas: num, transf_titulo: el.elements.titulo0.value.trim(),
       formas_titulos: trim(images.slice(1).map((_, i) => el.elements[`titulo${i + 1}`].value.trim())) });
     const others = trim(images.slice(1));
     if (!await saveEntry(entry, { sheet: next, alt_image_path: images[0], form_images: others.length ? others : null })) { await removeImages(sent); return false; }
