@@ -274,3 +274,6 @@ form.with-side>.actions [data-save]{order:-1}
 .place>h2{margin:.5rem 0}.place .place{margin-left:.4rem;padding-left:1rem;border-left:2px solid var(--brass)}
 .status{border-collapse:collapse;margin:.6rem auto;font-size:.95em;width:auto}.status th,.status td{padding:.15rem .7rem;text-align:left;border-bottom:1px solid color-mix(in srgb,var(--brass) 45%,transparent)}.form-about{font-style:italic;white-space:pre-line}
 .status .plus{color:#1f6b45;font-weight:700}
+.edit-menu{position:relative}.edit-menu>summary{list-style:none;cursor:pointer;background:var(--verd);color:#0d1b19;border-radius:8px;padding:.5rem 1rem;font-weight:700}
+.edit-menu>summary::-webkit-details-marker{display:none}.edit-menu>div{position:absolute;right:0;top:calc(100% + .35rem);z-index:20;display:flex;flex-direction:column;gap:.35rem;width:max-content;min-width:15rem;max-width:80vw;padding:.7rem;background:#1b222e;border:1px solid var(--brass);border-radius:10px;box-shadow:0 10px 30px #0008}
+.edit-menu>div p{margin:.4rem 0 0;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:#9aa3b5;border-bottom:1px solid #ffffff22}.edit-menu>div p:first-child{margin-top:0}.edit-menu>div button{text-align:left}

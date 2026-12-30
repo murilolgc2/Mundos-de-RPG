@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.41.0', date: '2026-12-29', title: 'Reinos, Lorde e menu Editar', changes: [
+    'Nova aba Reinos, com localização, família real, sistema de governo e cargos de cada sistema.',
+    'Na realeza, o líder do clã é Lorde ou Lady.',
+    'Os botões de edição ficam juntos, separados por assunto, no botão “Editar”.',
+    'A origem do personagem usa os locais da aba Localização, e reconhece um nome já escrito.'] },
   { version: '0.40.0', date: '2026-12-29', title: 'Patriarca, Matriarca e herança da realeza', changes: [
     'No patriarcado o líder se chama Patriarca; no matriarcado, Matriarca.',
     'Habilidade de clã ou família pode ser herança: só o líder e os descendentes diretos, ou só uma certa raça.'] },

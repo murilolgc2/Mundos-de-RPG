@@ -1,7 +1,7 @@
 import { esc, toast } from './ui.js';
 import { vitalsHtml, vitalsFields, bindVitals, saveEntry } from './vitals.js';
 import { openDialog } from './dialog.js';
-import { SHEET_CARDS, sheetCards, balance, itemType } from './lib.js';
+import { SHEET_CARDS, sheetCards, balance, itemType, originPlace } from './lib.js';
 import { equipment } from './extras.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -77,6 +77,7 @@ export function editSheet(root, entry, sources, done) {
   const linked = {
     raca: ['race_id', 'racas', entry.race_id, 'Raças'], afil: ['afil_id', 'afiliacoes', data.afil_id, 'Afiliações'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs e Famílias'],
     pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'], prof: ['prof_id', 'profissoes', data.prof_id, 'Profissões'],
+    origem: ['origem_id', 'localizacao', originPlace(entry, byId), 'Localizações'],
     ...Object.fromEntries([['arma', 'arma'], ['armadura', 'armadura'], ['armadura2', 'armadura'], ['artefato', 'artefato'], ['artefato2', 'artefato']]
       .map(([key, type]) => [key, [`${key}_id`, 'armas', data[`${key}_id`], 'Equipamentos', type]])),
   };
@@ -86,7 +87,7 @@ export function editSheet(root, entry, sources, done) {
       const [field, kind, chosen, tab, type] = linked[key];
       const list = sources.filter((e) => e.kind === kind && (!type || itemType(e) === type));
       // A afiliação pede também o cargo; o nome digitado antes de existir o cadastro é mantido.
-      const extra = key === 'prof' ? input('prof_nome', 'Ou escreva o nome') : key !== 'afil' ? '' : `${input('afil_cargo', 'Cargo na afiliação')}${data.afil_nome ? `<input type="hidden" name="afil_nome" value="${esc(data.afil_nome)}">` : ''}`;
+      const extra = key === 'prof' ? input('prof_nome', 'Ou escreva o nome') : key === 'origem' ? `${input('origem_nome', 'Ou escreva o nome')}${area('origem_desc', 'Sobre a origem (opcional)', 800, 2)}` : key !== 'afil' ? '' : `${input('afil_cargo', 'Cargo na afiliação')}${data.afil_nome ? `<input type="hidden" name="afil_nome" value="${esc(data.afil_nome)}">` : ''}`;
       return `<label>${label}<select name="${field}">${options(list, chosen)}</select>${list.length ? '' : `<small class="muted">${type ? `Nenhum item deste tipo em ${tab}.` : `Nada cadastrado em ${tab} ainda.`}</small>`}</label>${extra}`;
     }
     return `<fieldset><legend>${label}</legend>${input(`${key}_nome`, 'Nome')}${second === 'desc' ? area(`${key}_desc`, 'Descrição', 800, 2) : input(`${key}_${second}`, secondLabel)}</fieldset>`;

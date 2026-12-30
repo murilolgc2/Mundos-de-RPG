@@ -1,5 +1,5 @@
 export const SECTIONS = [
-  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺']] },
+  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['reinos', 'Reinos', '👑'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺']] },
   { group: 'Poderes', items: [['aprendidas', 'Habilidades aprendidas', '★'], ['geneticas', 'Habilidade Genética', '🧬'], ['dadivas', 'Bênçãos', '✧'], ['maldicoes', 'Maldições', '☠'], ['armas', 'Equipamentos', '⚔']] },
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
@@ -112,9 +112,35 @@ export function placeTree(places) {
   for (const p of places) if (!seen.has(p.id)) roots.push(build(p));
   return roots;
 }
+// Sistemas de governo de um reino e os cargos de cada um: [chave, masculino, feminino, vários].
+export const GOVERNMENTS = [['monarquia', 'Monarquia'], ['republica', 'República'], ['parlamentarismo', 'Parlamentarismo'], ['imperialismo', 'Imperialismo']];
+const OFFICES = {
+  monarquia: [['monarca', 'Rei', 'Rainha'], ['consorte', 'Rei consorte', 'Rainha consorte'], ['herdeiro', 'Príncipe herdeiro', 'Princesa herdeira'], ['principe', 'Príncipe', 'Princesa', true],
+    ['regente', 'Regente', 'Regente'], ['chanceler', 'Conselheiro-mor', 'Conselheira-mor'], ['conselheiro', 'Conselheiro do reino', 'Conselheira do reino', true], ['duque', 'Duque', 'Duquesa', true],
+    ['marques', 'Marquês', 'Marquesa', true], ['conde', 'Conde', 'Condessa', true], ['visconde', 'Visconde', 'Viscondessa', true], ['barao', 'Barão', 'Baronesa', true], ['general', 'General', 'General', true]],
+  republica: [['presidente', 'Presidente', 'Presidenta'], ['vice', 'Vice-presidente', 'Vice-presidenta'], ['ministro', 'Ministro', 'Ministra', true], ['senador', 'Senador', 'Senadora', true],
+    ['deputado', 'Deputado', 'Deputada', true], ['juiz', 'Juiz da Suprema Corte', 'Juíza da Suprema Corte', true], ['governador', 'Governador', 'Governadora', true]],
+  parlamentarismo: [['chefe_estado', 'Chefe de Estado', 'Chefe de Estado'], ['premier', 'Primeiro-ministro', 'Primeira-ministra'], ['vice_premier', 'Vice-primeiro-ministro', 'Vice-primeira-ministra'],
+    ['ministro', 'Ministro', 'Ministra', true], ['presidente_parlamento', 'Presidente do Parlamento', 'Presidenta do Parlamento'], ['parlamentar', 'Parlamentar', 'Parlamentar', true], ['oposicao', 'Líder da oposição', 'Líder da oposição']],
+  imperialismo: [['imperador', 'Imperador', 'Imperatriz'], ['consorte', 'Imperador consorte', 'Imperatriz consorte'], ['herdeiro', 'Príncipe herdeiro imperial', 'Princesa herdeira imperial'], ['regente', 'Regente', 'Regente'],
+    ['vice_rei', 'Vice-rei', 'Vice-rainha', true], ['governador', 'Governador de província', 'Governadora de província', true], ['senador', 'Senador imperial', 'Senadora imperial', true], ['general', 'General', 'General', true]],
+};
+export const officesFor = (system) => OFFICES[system] ?? [];
+// Os cargos que a pessoa ocupa, só os que existem no sistema atual de cada reino.
+export const officesHeld = (person, kingdoms) => kingdoms.flatMap((kingdom) => officesFor(kingdom.sheet?.sistema)
+  .filter(([key]) => kingdom.sheet?.cargos?.[key]?.includes(person.id))
+  .map(([, m, f]) => ({ kingdom, label: person.sheet?.sexo === 'f' ? f : m })));
+// A origem do personagem: o local escolhido ou o cadastrado com o mesmo nome do que foi escrito.
+export function originPlace(entry, byId) {
+  if (entry.sheet?.origem_id) return entry.sheet.origem_id;
+  const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const written = fold(entry.sheet?.origem_nome);
+  return written ? Object.values(byId).find((e) => e.kind === 'localizacao' && fold(e.name) === written)?.id : undefined;
+}
 // Seções em que cada ficha tem um tipo: coluna (nos locais, um campo da ficha), opções e valor atual.
 export const TYPED = { armas: ['item_type', ITEM_TYPES, itemType], clas: ['clan_type', CLAN_TYPES, clanType],
-  localizacao: ['local_tipo', PLACE_TYPES, (e) => e.sheet?.local_tipo ?? ''] };
+  localizacao: ['local_tipo', PLACE_TYPES, (e) => e.sheet?.local_tipo ?? ''],
+  reinos: ['sistema', GOVERNMENTS, (e) => e.sheet?.sistema ?? ''] };
 // born são os clãs herdados dos pais: calculados na tela, nunca gravados.
 // Uma pessoa pode ter vários clãs e famílias (o primeiro é a coluna clan_id) e várias afiliações.
 export const clanIds = (entry) => [...new Set([entry.clan_id, ...(entry.sheet?.clas ?? []), ...(entry.born ?? [])].filter(Boolean))];
@@ -131,7 +157,7 @@ export function nameParts(entry, byId) {
 
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { prof: data.prof_id, raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
+  const links = { origem: originPlace(entry, byId), prof: data.prof_id, raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
     armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
   const clanLabel = (link) => clanType(link) === 'familia' ? 'Família' : 'Clã';
@@ -139,10 +165,12 @@ export function sheetCards(entry, byId) {
     let link = byId[links[key]];
     // Quem tem cadastro próprio vem só de lá; os demais são o que foi escrito na ficha.
     // A afiliação tem cadastro, mas o cargo é da ficha; o que foi digitado antes continua valendo.
-    const typed = !(key in links) || (key === 'afil' && !data.afil_id) || (key === 'prof' && !data.prof_id);
+    const typed = !(key in links) || (key === 'afil' && !data.afil_id) || (key === 'prof' && !data.prof_id) || (key === 'origem' && !links.origem);
     let name = typed ? get(`${key}_nome`) : link?.name ?? '';
     const role = key === 'afil' && !typed && get('afil_cargo');
-    const text = role ? `Cargo: ${role}` : summary(excerpt(typed ? get(`${key}_${second}`) : link?.description));
+    // Na origem, o que foi escrito sobre o personagem vale mais que o resumo do local.
+    const own = key === 'origem' && get('origem_desc');
+    const text = role ? `Cargo: ${role}` : own ? summary(excerpt(own)) : summary(excerpt(typed ? get(`${key}_${second}`) : link?.description));
     // Sub-raça: o quadro leva o nome da raça principal, com a sub-raça como subtítulo.
     let sub;
     const parent = key.startsWith('raca') && link?.sheet?.origem_tipo === 'subdivisao' && byId[link.sheet.origem_id];
@@ -183,7 +211,7 @@ export function balance(cards) {
 }
 
 const ORIGINS = [['racas', 'Raça'], ['clas', 'Clã'], ['magia', 'Elemento'], ['artes-marciais', 'Treino'], ['profissoes', 'Profissão'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição'],
-  ['armas', 'Equipamento'], ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização']];
+  ['reinos', 'Reino'], ['armas', 'Equipamento'], ['combate-armado', 'Combate armado'], ['bestiario', 'Criatura'], ['personagens', 'Personagem'], ['npcs', 'NPC'], ['afiliacoes', 'Afiliação'], ['historias', 'Livro'], ['eventos', 'Evento'], ['missoes', 'Missão'], ['localizacao', 'Localização']];
 export const ABILITY_TYPES = ['Passivo', 'Auxiliar', 'Controle', 'Ataque', 'Transformação'];
 // O que a habilidade é: aprendida (mágica, física ou de profissão), genética, bênção ou maldição.
 export const ABILITY_CATEGORIES = [['magia', 'Feitiço'], ['artes-marciais', 'Aprendida física'], ['profissoes', 'De profissão'], ['genetica', 'Genética'], ['dadivas', 'Bênção'], ['maldicoes', 'Maldição']];
@@ -236,7 +264,7 @@ export function professionIds(entry, entries) {
 }
 export const originLabel = (kind, entry) => {
   const typed = entry && TYPED[kind];
-  return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? (typed && kind === 'localizacao' ? 'Sem divisão' : 'Sem origem');
+  return (typed ? typed[1].find((t) => t[0] === typed[2](entry)) : ORIGINS.find((o) => o[0] === kind))?.[1] ?? (typed && kind === 'localizacao' ? 'Sem divisão' : typed && kind === 'reinos' ? 'Sem sistema' : 'Sem origem');
 };
 export function groupAbilities(abilities, entries) {
   const groups = new Map();

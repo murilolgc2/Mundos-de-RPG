@@ -108,10 +108,12 @@ export function leadership(people, rows, clans) {
     if (!leaders.length) continue;
     const family = clans[clanId]?.clan_type === 'familia';
     // No patriarcado e no matriarcado o líder tem nome próprio.
-    const head = { patriarcado: 'Patriarca', matriarcado: 'Matriarca' }[clans[clanId]?.succession];
+    // Na realeza, o líder de um clã é Lorde ou Lady.
+    const head = { patriarcado: 'Patriarca', matriarcado: 'Matriarca', realeza: family ? undefined : 'Lorde' }[clans[clanId]?.succession];
     for (const p of leaders) {
-      if (p.sheet.lideranca === 'fundador') titles[p.id] = gendered(p, 'Fundador', 'Fundadora', 'Fundador(a)') + (dead(p) ? '' : ` e ${head?.toLowerCase() ?? 'chefe'}`);
-      else if (head) titles[p.id] = dead(p) ? `Ex-${head.toLowerCase()}` : head;
+      const own = head === 'Lorde' && p.sheet.sexo === 'f' ? 'Lady' : head;
+      if (p.sheet.lideranca === 'fundador') titles[p.id] = gendered(p, 'Fundador', 'Fundadora', 'Fundador(a)') + (dead(p) ? '' : ` e ${own?.toLowerCase() ?? 'chefe'}`);
+      else if (own) titles[p.id] = dead(p) ? `Ex-${own.toLowerCase()}` : own;
       else titles[p.id] = dead(p) ? 'Ex-chefe' : family ? 'Chefe de Família' : 'Chefe do Clã';
     }
     // Herdeiros do chefe vivo; sem chefe vivo, os do último (quem não é antepassado de outro chefe).

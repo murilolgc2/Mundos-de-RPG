@@ -1,6 +1,6 @@
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
-import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, placeTree, placePath, PLACE_TYPES, affiliations, excerpt, summary } from './lib.js';
+import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, placeTree, placePath, PLACE_TYPES, affiliations, excerpt, summary, GOVERNMENTS, officesFor, officesHeld, originPlace } from './lib.js';
 import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
@@ -25,7 +25,7 @@ const kindFilter = {};
 const searches = {};
 const shownForm = new Map(); // em que forma cada um está sendo visto (0 é a normal)
 
-const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao']; // abas sem bloco de habilidades
+const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao', 'reinos']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
 const tagName = (a) => TAGS.find((t) => t[0] === a.tag)?.[1];
 const elementName = (a, targets) => a.element_id && targets.find((t) => t.id === a.element_id)?.name;
@@ -95,6 +95,19 @@ export async function content(ctx) {
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), relations.filter((r) => byId[r.person_id] && byId[r.relative_id]), byId);
   const filter = kindFilter[section] ?? '';
   let tree;
+  const kingdomHtml = (kingdom) => {
+    const { local_id, familia_id, cargos = {}, sistema } = kingdom.sheet ?? {};
+    const family = byId[familia_id];
+    const royals = family ? entries.filter((e) => PEOPLE.includes(e.kind) && clanIds(e).includes(family.id) && titles[e.id]) : [];
+    const who = (id) => byId[id] ? link(byId[id]) : '';
+    const rows = officesFor(sistema).map(([key, m, f, many]) => {
+      const list = (cargos[key] ?? []).filter((id) => byId[id]);
+      const label = list.length === 1 && byId[list[0]].sheet?.sexo === 'f' ? f : m;
+      return many && !list.length ? '' : `<p><strong><em>${label}:</em></strong> ${list.map(who).join(', ') || '<span class="muted">vago</span>'}</p>`;
+    }).join('');
+    return `${byId[local_id] ? `<p><strong><em>Localização:</em></strong> ${link(byId[local_id])}</p>` : ''}${family ? `<p><strong><em>Família real:</em></strong> ${link(family)}${
+      royals.length ? ` — ${royals.map((r) => `${link(r)} (${titles[r.id]})`).join(', ')}` : ''}</p>` : ''}${rows ? `<h2>Cargos</h2>${rows}` : ''}`;
+  };
   // De onde a raça veio e o que saiu dela.
   const lineage = (race) => {
     const origin = byId[race.sheet?.origem_id];
@@ -163,7 +176,7 @@ export async function content(ctx) {
         const parent = race.sheet?.origem_tipo === 'subdivisao' && byId[race.sheet.origem_id];
         return `<p><strong><em>Raça:</em></strong> ${link(parent || race)}</p>${parent ? `<p class="subrace">${link(race)}${race.description ? `: ${esc(summary(excerpt(plain(race.description, targets))))}` : ''}</p>` : ''}`;
       }).join('');
-      const info = `${typed ? `<p><strong><em>${section === 'localizacao' ? 'Divisão' : 'Tipo'}:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
+      const info = `${typed ? `<p><strong><em>${section === 'localizacao' ? 'Divisão' : section === 'reinos' ? 'Sistema' : 'Tipo'}:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
         ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
@@ -197,11 +210,15 @@ export async function content(ctx) {
       // Membros de uma afiliação são quem a escolheu na própria ficha.
       const affiliates = section !== 'afiliacoes' ? '' : `<h2>Membros</h2><p>${entries.flatMap((e) => affiliations(e).filter((a) => a.id === entry.id)
         .map((a) => `${link(e)}${a.cargo ? ` (${esc(a.cargo)})` : ''}`)).join(', ') || 'Ninguém ainda.'}</p>`;
+      const kingdoms = entries.filter((e) => e.kind === 'reinos');
+      const held = person ? officesHeld(entry, kingdoms) : [];
+      const offices = held.length ? `<h2>Cargos nos reinos</h2><p>${held.map((o) => `${o.label} de ${link(o.kingdom)}`).join('<br>')}</p>` : '';
+      const realm = section !== 'reinos' ? '' : kingdomHtml(entry);
       // Onde o local fica, o que há dentro dele e o mapa.
       const place = section === 'localizacao';
       const outer = place && byId[entry.sheet?.dentro_id];
       const inner = place ? entries.filter((e) => e.kind === 'localizacao' && e.sheet?.dentro_id === entry.id) : [];
-      const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.sheet?.local_tipo ? ` <small class="muted">${originLabel('localizacao', e)}</small>` : ''}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}${can.create(section) ? '<p><button class="ghost" data-new-inside>+ Local aqui dentro</button></p>' : ''}`;
+      const where = !place ? '' : `${outer ? `<p><strong><em>Fica em:</em></strong> ${link(outer)}</p>` : ''}${inner.length ? `<h2>Lugares aqui dentro</h2><ul>${inner.map((e) => `<li>${link(e)}${e.sheet?.local_tipo ? ` <small class="muted">${originLabel('localizacao', e)}</small>` : ''}${e.map_path ? ' 🗺' : ''}</li>`).join('')}</ul>` : ''}${can.create(section) ? '<p><button class="ghost" data-new-inside>+ Local aqui dentro</button></p>' : ''}${entries.some((e) => e.kind === 'reinos' && e.sheet?.local_id === entry.id) ? `<p><strong><em>Reinos aqui:</em></strong> ${entries.filter((e) => e.kind === 'reinos' && e.sheet?.local_id === entry.id).map(link).join(', ')}</p>` : ''}`;
       const chart = place ? mapHtml({ entry, pins, byId, url, href, members, user, editable }) : '';
       const { data: from, fim, rel } = entry.sheet ?? {};
       const end = fim ? ` a ${dateText(fim, calendar)}` : '';
@@ -214,23 +231,31 @@ export async function content(ctx) {
       }
       const kin = ['racas', 'bestiario'].includes(section) ? raceTree(entry, entries, relations, url, href) : '';
       const top = [
-        person && editable && (count > 1 || can.manager || section === 'npcs') ? '<button class="ghost" data-edit-forms>Formas</button>' : '',
         section === 'racas' ? raceButtons(entry) : '',
-        ['racas', 'bestiario'].includes(section) && editable ? '<button class="ghost" data-creator>Criador / Criação</button>' : '',
-        editable && player ? '<button data-sheet-edit>Editar ficha</button>' : '',
-        editable && person ? '<button data-links>Famílias, pets e vínculos</button>' : '',
-        editable && section === 'npcs' ? `<button data-equipment>Equipamentos</button><button data-vitals>Dados e status</button>` : '',
-        editable ? `<button data-edit>${player ? 'Nome, foto e história' : 'Editar'}</button>` : '',
-        can.manager && editable ? '<button class="ghost" data-access>Dar acesso</button>' : '',
+        editMenu([
+          ['Ficha', [
+            editable ? `<button data-edit>${player ? 'Nome, foto e história' : person ? 'Nome, foto e texto' : 'Editar'}</button>` : '',
+            editable && player ? '<button data-sheet-edit>Dados da ficha</button>' : '',
+            editable && section === 'npcs' ? '<button data-vitals>Dados e status</button>' : '',
+            editable && section === 'reinos' ? '<button data-offices>Cargos</button>' : '',
+          ]],
+          ['Vínculos', [
+            editable && person ? '<button data-links>Famílias, pets e vínculos</button>' : '',
+            editable && section === 'npcs' ? '<button data-equipment>Equipamentos</button>' : '',
+            ['racas', 'bestiario'].includes(section) && editable ? '<button data-creator>Criador / Criação</button>' : '',
+          ]],
+          ['Aparência', [person && editable && (count > 1 || can.manager || section === 'npcs') ? '<button data-edit-forms>Formas</button>' : '']],
+          ['Mesa', [can.manager && editable ? '<button data-access>Dar acesso</button>' : '']],
+        ]),
         can.remove(entry) ? '<button class="danger" data-delete>Apagar</button>' : '',
       ].join('');
       html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus })}
-          <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${chapters}${events}${traits}</article>`
+          <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${offices}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
-          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
+          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${realm}${offices}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
     const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
@@ -287,8 +312,8 @@ export async function content(ctx) {
     const click = (sel, fn) => root.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
     const editEntry = (row) => form(root, refresh, {
       table: 'entries', row, image: row && url(row.image_path), title: row ? 'Editar ficha' : section === 'historias' ? 'Criar livro' : `Criar em ${label}`, clanOf: (id) => byId[id], targets,
-      defaults: { rpg_id: found.id, kind: section, ...(section === 'localizacao' ? { sheet: { local_tipo: filter } } : typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
-      races: entries.filter((e) => e.kind === 'racas'), people: entries.filter((e) => PEOPLE.includes(e.kind)), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'),
+      defaults: { rpg_id: found.id, kind: section, ...(section === 'localizacao' ? { sheet: { local_tipo: filter } } : section === 'reinos' ? { sheet: { sistema: filter || 'monarquia' } } : typed ? { [typed[0]]: filter || typed[1][0][0] } : {}) }, owner: can.seesHidden,
+      races: entries.filter((e) => e.kind === 'racas'), people: entries.filter((e) => PEOPLE.includes(e.kind)), elements: entries.filter((e) => e.kind === 'magia' && !isPrimordial(e)), calendar, events: entries.filter((e) => e.kind === 'eventos'), places: entries.filter((e) => e.kind === 'localizacao'), families: entries.filter((e) => e.kind === 'clas'),
       powers: isPrimordial(row) ? null : entries.filter((e) => e.kind === section && !isPrimordial(e)),
       // Raça metamorfa pede uma segunda imagem já na criação.
       morphs: PEOPLE.includes(section) ? (raceId, second) => canTransform({ race_id: raceId, sheet: { ...row?.sheet, raca2_id: second ?? row?.sheet?.raca2_id } }, byId) : null,
@@ -303,6 +328,7 @@ export async function content(ctx) {
           return [key, text, [['', 'Nenhum'], ...options]];
         })
         : section === 'localizacao' ? [[typed[0], 'Divisão', [['', 'Sem divisão'], ...typed[1]]]]
+        : section === 'reinos' ? [['sistema', 'Sistema de governo', typed[1]]]
         : typed ? [[typed[0], 'Tipo', typed[1]], ...(section === 'clas' ? [['succession', 'Sucessão', SYSTEMS]] : [])] : [],
       done: (id) => { if (!row) location.hash = `${base}/${id}`; else refresh(); },
     });
@@ -379,6 +405,7 @@ export async function content(ctx) {
     if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
     click('[data-vitals]', () => editVitals(root, entry, byId, refresh));
     click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh));
+    click('[data-offices]', () => editOffices(root, entry, entries.filter((e) => PEOPLE.includes(e.kind)), refresh));
     click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) && inherits(a) : a.entry_id !== entry.id), entries), refresh));
     click('[data-choose-origin]', () => {
       // Um elemento só recebe feitiços e o que ainda não é de outra ficha de poder.
@@ -584,9 +611,45 @@ function readEvent(el, calendar) {
 }
 
 // Campos das listas que ficam dentro da ficha, e não em coluna própria.
-const SHEET_KEYS = ['raca2_id', 'local_tipo'];
+// Onde o reino fica e quem é a família real.
+const kingdomFields = (row, places = [], people, families = []) => {
+  const pick = (name, label, list, current) => `<label>${label}<select name="${name}"><option value="">Nenhum</option>${list.map((e) => `<option value="${e.id}" ${e.id === current ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}${
+    current && !list.some((e) => e.id === current) ? `<option value="${current}" selected>Ficha oculta</option>` : ''}</select></label>`;
+  return `${pick('local_id', 'Localização', places, row?.sheet?.local_id)}${pick('familia_id', 'Família real', families, row?.sheet?.familia_id)}`;
+};
+// A janela dos cargos: um campo por pessoa; os cargos de vários ganham quantos campos precisar.
+function editOffices(root, kingdom, people, done) {
+  const offices = officesFor(kingdom.sheet?.sistema);
+  const held = kingdom.sheet?.cargos ?? {};
+  const options = (current) => `<option value="">Vago</option>${[...people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${
+    current && !people.some((p) => p.id === current) ? `<option value="${current}" selected>Ficha oculta</option>` : ''}`;
+  const field = (key, label, current) => `<label>${label}<select name="${key}">${options(current)}</select></label>`;
+  const dialog = openDialog(root, `<form><h2>Cargos de ${esc(kingdom.name)}</h2>
+    ${offices.length ? offices.map(([key, m, f, many]) => `<fieldset data-office="${key}"><legend>${m === f ? m : `${m} / ${f}`}</legend>
+      ${(many ? [...(held[key] ?? []), ''] : [held[key]?.[0] ?? '']).map((id) => field(key, 'Quem ocupa', id)).join('')}
+      ${many ? `<button type="button" class="ghost" data-more="${key}">+ Mais um</button>` : ''}</fieldset>`).join('') : '<p>Escolha primeiro o sistema de governo em “Editar”.</p>'}
+    <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
+    const data = new FormData(el);
+    // Os cargos de outros sistemas ficam guardados, para o caso de o reino voltar a eles.
+    const cargos = { ...held, ...Object.fromEntries(offices.map(([key]) => [key, [...new Set(data.getAll(key).filter(Boolean))]])) };
+    if (!await saveEntry(kingdom, { sheet: { ...kingdom.sheet, cargos } })) return false;
+    done();
+    return true;
+  });
+  dialog.querySelectorAll('[data-more]').forEach((button) => { button.onclick = () => button.insertAdjacentHTML('beforebegin', field(button.dataset.more, 'Quem ocupa', '')); });
+}
+// Os botões de edição juntos, separados por assunto, dentro de um só “Editar”.
+const editMenu = (groups) => {
+  const filled = groups.map(([title, buttons]) => [title, buttons.filter(Boolean)]).filter(([, b]) => b.length);
+  if (filled.reduce((n, [, b]) => n + b.length, 0) < 2) return filled.flatMap(([, b]) => b).join('');
+  return `<details class="edit-menu"><summary>Editar ▾</summary><div>${filled.map(([title, b]) => `<p>${title}</p>${b.join('')}`).join('')}</div></details>`;
+};
+document.addEventListener('click', (e) => {
+  for (const menu of document.querySelectorAll('.edit-menu[open]')) if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false;
+});
+const SHEET_KEYS = ['raca2_id', 'local_tipo', 'sistema'];
 // Janela única para criar e editar fichas e habilidades.
-function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people, heirs }) {
+function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people, heirs, families }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wide';
   dialog.innerHTML = `<form><h2>${esc(title)}</h2>
@@ -596,6 +659,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     ${table === 'entries' && defaults.kind === 'npcs' ? `<label>Título<input name="titulo" maxlength="80" value="${esc(row?.sheet?.titulo)}"></label>` : ''}
     ${table === 'entries' && defaults.kind === 'racas' ? raceFields(row?.sheet ?? defaults.sheet, races, row?.id, elements) : ''}
     ${table === 'entries' && defaults.kind === 'localizacao' ? placeField(row, places, defaults.sheet?.dentro_id) : ''}
+    ${table === 'entries' && defaults.kind === 'reinos' ? kingdomFields(row, places, people, families) : ''}
     ${table === 'entries' && defaults.kind === 'clas' ? successionFields(row, races, people) : ''}
     ${table === 'entries' && ['clas', 'afiliacoes'].includes(defaults.kind) ? stateField(row, defaults.kind) : ''}
     ${table === 'entries' && defaults.kind === 'magia' ? gradeField(row?.sheet?.grau) : ''}
@@ -720,6 +784,10 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     if ('local_tipo' in values) {
       values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), local_tipo: values.local_tipo ?? '' };
       delete values.local_tipo;
+    }
+    if ('sistema' in values) {
+      values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), sistema: values.sistema, local_id: el.elements.local_id.value, familia_id: el.elements.familia_id.value };
+      delete values.sistema;
     }
     if ('category' in values) values.category = values.category || null;
     const problem = 'clan_id' in values && values.clan_id !== row?.clan_id ? leaderProblem(row?.sheet, clanOf(values.clan_id)) : '';

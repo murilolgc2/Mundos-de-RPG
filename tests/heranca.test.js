@@ -14,7 +14,7 @@ test('o líder é Patriarca no patriarcado e Matriarca no matriarcado', () => {
   assert.equal(titlesIn('matriarcado', { lideranca: 'chefe', sexo: 'f', estado: 'morto' }), 'Ex-matriarca');
   assert.equal(titlesIn('matriarcado', { lideranca: 'fundador', sexo: 'f' }), 'Fundadora e matriarca');
   assert.equal(titlesIn('matriarcado', { lideranca: 'fundador', sexo: 'f', estado: 'morto' }), 'Fundadora');
-  assert.equal(titlesIn('realeza', { lideranca: 'chefe' }), 'Chefe do Clã');
+  assert.equal(titlesIn('realeza', { lideranca: 'chefe' }), 'Lorde');
 });
 
 const people = [p('rei', { lideranca: 'chefe' }), p('filho'), p('neto'), p('adotado'), p('primo'), p('elfo', {}, { race_id: 'alto' }),
