@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.43.0', date: '2026-12-30', title: 'Formas só pela raça e liberadas pelo mestre', changes: [
+    'Só se transforma quem tem isso pela raça.',
+    'Cada forma fica oculta dos jogadores até o mestre tocar em “Mostrar aos jogadores”.',
+    'Na raça, os campos de transformação só aparecem com a opção marcada.'] },
   { version: '0.42.0', date: '2026-12-30', title: 'Árvore da família e linha do tempo por ano', changes: [
     'Na página da família ou do clã, a árvore mostra só quem tem a marca dela.',
     'A linha do tempo conta apenas o ano: mês e dia saíram.',

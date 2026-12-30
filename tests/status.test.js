@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted , raceBonus } from '../js/rules.js';
+import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted , raceBonus, visibleForms } from '../js/rules.js';
 
 const race = (id, sheet) => [id, { id, sheet }];
 const byId = Object.fromEntries([
@@ -78,4 +78,15 @@ test('o status transformado soma o bônus e para no 10', () => {
 test('o status a mais de uma forma vai até +5', () => {
   const byId = { r: { id: 'r', kind: 'racas', sheet: { transforma: '1', bn_forca: '9' } } };
   assert.equal(raceBonus({ race_id: 'r' }, byId).forca, 5);
+});
+
+test('jogador só vê as formas que o mestre liberou', () => {
+  const byId = { m: { id: 'm', sheet: { transforma: '1', formas: '4' } }, h: { id: 'h', sheet: {} } };
+  const who = { race_id: 'm', sheet: { formas_liberadas: ['3', '1', '9'] } };
+  assert.deepEqual(visibleForms(who, byId, 4, false), [0, 1, 3]);
+  assert.deepEqual(visibleForms(who, byId, 4, true), [0, 1, 2, 3]);
+  assert.deepEqual(visibleForms({ race_id: 'm' }, byId, 4, false), [0]);
+  assert.deepEqual(visibleForms({ ...who, race_id: 'h' }, byId, 4, false), [0]);
+  // Raça oculta do jogador: vale o que o mestre liberou.
+  assert.deepEqual(visibleForms({ race_id: 'x', sheet: { formas_liberadas: ['2'] } }, byId, 1, false), [0, 2]);
 });

@@ -80,7 +80,8 @@ test('número de formas: o da raça, ou o que o mestre pôs na ficha', () => {
   assert.equal(formCount({ race_id: 'a' }, byId), 2);
   assert.equal(formCount({ race_id: 'a', sheet: { raca2_id: 'm' } }, byId), 4);
   assert.equal(formCount({ race_id: 'm', sheet: { num_formas: '1' } }, byId), 1);
-  assert.equal(formCount({ sheet: { num_formas: '99' } }, byId), 10);
+  assert.equal(formCount({ sheet: { num_formas: '40' } }, byId), 1);
+  assert.equal(formCount({ race_id: 'a', sheet: { num_formas: '40' } }, byId), 10);
 });
 
 test('filhos entram na família sozinhos, e família sem ninguém vivo fica extinta', async () => {

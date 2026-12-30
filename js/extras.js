@@ -4,7 +4,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds, petIds, affiliations, clanType, itemType, ITEM_TYPES, originLabel, professionIds, POWERS, isPrimordial } from './lib.js';
 import { saveEntry } from './vitals.js';
-import { leaderProblem, elementRule, formCount, raceForms, MAX_FORMS, formRange, rangeText, heightProblem } from './rules.js';
+import { leaderProblem, elementRule, formCount, raceForms, visibleForms, MAX_FORMS, formRange, rangeText, heightProblem } from './rules.js';
 import { creationEdges } from './family.js';
 import { upload, removeImages } from './images.js';
 import { thumb } from './crop.js';
@@ -140,7 +140,7 @@ export function editEquipment(root, entry, entries, done) {
 }
 
 // As formas além da normal. A segunda fica nos campos antigos; da terceira em diante, em listas.
-export function editForms(root, entry, byId, canCount, done, powers = []) {
+export function editForms(root, entry, byId, canCount, done, powers = [], sees = false) {
   const sheet = entry.sheet ?? {};
   const extra = entry.form_images ?? [];
   const titles = sheet.formas_titulos ?? [];
@@ -194,7 +194,9 @@ export function editForms(root, entry, byId, canCount, done, powers = []) {
   const form = dialog.querySelector('form');
   const show = () => {
     const count = canCount ? Number(form.elements.num.value) || standard : formCount(entry, byId);
-    form.querySelectorAll('[data-form-fields]').forEach((f) => { f.hidden = Number(f.dataset.formFields) > count; });
+    form.querySelectorAll('[data-form-fields]').forEach((f) => { const i = Number(f.dataset.formFields) - 1;
+      // Quem não é mestre só mexe nas formas que ele liberou.
+      f.hidden = sees ? i >= count : !visibleForms(entry, byId, count, false).includes(i); });
   };
   form.elements.num?.addEventListener('input', show);
   show();

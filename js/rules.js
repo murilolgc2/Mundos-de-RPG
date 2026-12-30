@@ -186,8 +186,19 @@ export function raceForms(entry, byId) {
     return morph ? Number(morph.sheet.formas) || 2 : 1;
   }));
 }
-// Cada habilidade de transformação que não vem da raça dá mais uma forma. O número posto pelo mestre manda.
-export const formCount = (entry, byId, extra = 0) => Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId) + extra, MAX_FORMS);
+// Só se transforma quem tem isso pela raça. Raça que o jogador não enxerga não dá para conferir.
+export const canUseForms = (entry, byId) => raceForms(entry, byId) > 1 || [entry.race_id, entry.sheet?.raca2_id].some((id) => id && !byId[id]?.sheet);
+// Em quem se transforma, cada habilidade que não vem da raça dá mais uma forma. O número posto pelo mestre manda.
+export const formCount = (entry, byId, extra = 0) => canUseForms(entry, byId)
+  ? Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId) + extra, MAX_FORMS) : 1;
+// Formas que aparecem para quem olha (0 é a normal). Os jogadores só recebem as que o mestre liberou.
+export function visibleForms(entry, byId, count, sees) {
+  if (sees) return Array.from({ length: count }, (_, i) => i);
+  if (!canUseForms(entry, byId)) return [0];
+  const limit = raceForms(entry, byId) > 1 ? count : MAX_FORMS;
+  const released = (entry.sheet?.formas_liberadas ?? []).map(Number).filter((i) => i > 0 && i < limit);
+  return [0, ...[...new Set(released)].sort((a, b) => a - b)];
+}
 export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
 
 // ---------- status e altura ----------

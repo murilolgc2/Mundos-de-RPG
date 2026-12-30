@@ -32,7 +32,8 @@ test('endereços antigos caem nas aprendidas, e a aba leva elementos, artes e pr
 });
 test('transformação aprendida soma formas, salvo quando o mestre pôs o número', () => {
   const byId = { m: { id: 'm', sheet: { transforma: '1', formas: '3' } } };
-  assert.equal(formCount({}, byId, 1), 2);
+  assert.equal(formCount({}, byId, 1), 1);
+  assert.equal(formCount({ sheet: { num_formas: '4' } }, byId), 1);
   assert.equal(formCount({ race_id: 'm' }, byId, 1), 4);
   assert.equal(formCount({ race_id: 'm', sheet: { num_formas: '2' } }, byId, 1), 2);
 });
