@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS, mayInherit } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, MAX_FORMS, STATS, LEVELS, MAX_BONUS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS, mayInherit } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -227,7 +227,7 @@ export async function content(ctx) {
       const clean = Object.fromEntries(Object.values(byId).map((e) => [e.id, { ...e, description: plain(e.description, targets) }]));
       if (PEOPLE.includes(section) || section === 'clas') {
         tree = genealogy({ page: entry.id, entries, rows: relations, url, href,
-          members: section === 'clas' ? belongs.filter((m) => PEOPLE.includes(m.kind)).map((m) => m.id) : [entry.id], editable: section !== 'clas' && editable });
+          members: section === 'clas' ? belongs.filter((m) => PEOPLE.includes(m.kind)).map((m) => m.id) : [entry.id], only: section === 'clas', editable: section !== 'clas' && editable });
       }
       const kin = ['racas', 'bestiario'].includes(section) ? raceTree(entry, entries, relations, url, href) : '';
       const top = [
@@ -403,8 +403,8 @@ export async function content(ctx) {
     click('[data-new-story]', (el) => write(null, el.dataset.newStory));
     click('[data-story]', (el) => write(stories.find((s) => s.id === el.dataset.story)));
     if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
-    click('[data-vitals]', () => editVitals(root, entry, byId, refresh));
-    click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh));
+    click('[data-vitals]', () => editVitals(root, entry, byId, refresh, calendar));
+    click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh, calendar));
     click('[data-offices]', () => editOffices(root, entry, entries.filter((e) => PEOPLE.includes(e.kind)), refresh));
     click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) && inherits(a) : a.entry_id !== entry.id), entries), refresh));
     click('[data-choose-origin]', () => {
@@ -536,7 +536,7 @@ const raceFields = (data = {}, races = [], selfId, elements = []) => `${originFi
   ${elementFields(data, elements)}</fieldset>`;
 
 const RACE_NUMBERS = ['altura_min', 'altura_max', 'forma_altura_min', 'forma_altura_max', ...STATS.map(([k]) => `st_${k}`), ...STATS.map(([k]) => `bn_${k}`)];
-const bonusSelect = (name, label, current) => `<label>${label}<select name="${name}"><option value="">Sem bônus</option>${LEVELS.slice(1).map((_, i) => `<option value="${i + 1}" ${String(i + 1) === String(current ?? '') ? 'selected' : ''}>+${i + 1}</option>`).join('')}</select></label>`;
+const bonusSelect = (name, label, current) => `<label>${label}<select name="${name}"><option value="">Sem bônus</option>${LEVELS.slice(1, MAX_BONUS + 1).map((_, i) => `<option value="${i + 1}" ${String(i + 1) === String(Math.min(Number(current), MAX_BONUS) || '') ? 'selected' : ''}>+${i + 1}</option>`).join('')}</select></label>`;
 // Mínimo e máximo de altura precisam ser inteiros e estar na ordem.
 const backwards = (el, low, high) => {
   const [a, b] = [el.elements[low], el.elements[high]];
@@ -591,8 +591,9 @@ const placeField = (row, places = [], preset) => {
 function whenFields(row, events = [], calendar) {
   const { data, fim, rel } = row?.sheet ?? {};
   const others = events.filter((e) => e.id !== row?.id);
-  return `${dateFields('data', 'Data do evento (o ano basta)', data, calendar, { day: true })}
+  return `${dateFields('data', 'Ano do evento', data, calendar)}
     ${dateFields('fim', 'Fim (se durou um tempo)', fim, calendar)}
+    <label class="check"><input type="checkbox" name="menor" ${row?.sheet?.menor === '1' ? 'checked' : ''}> Evento menor (marca discreta na linha do tempo)</label>
     <fieldset><legend>Sem data certa</legend>
     <label>Aconteceu<select name="quando">${[['', '—'], ['antes', 'Antes de'], ['depois', 'Depois de']].map(([v, t]) => `<option value="${v}" ${v === (rel?.quando ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label>De qual acontecimento<select name="ref"><option value="marco">Do marco do calendário</option>${others.map((e) => `<option value="${e.id}" ${e.id === rel?.ref ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label></fieldset>`;
@@ -600,14 +601,14 @@ function whenFields(row, events = [], calendar) {
 // Devolve os campos da ficha ou o aviso do que está errado.
 function readEvent(el, calendar) {
   const value = (name) => el.elements[name]?.value ?? '';
-  const take = (p) => readWhen(value(`${p}_dia`), value(`${p}_mes`), value(`${p}_ano`), value(`${p}_era`), calendar.divisor);
-  const filled = (p) => value(`${p}_ano`).trim() || value(`${p}_mes`).trim();
+  const take = (p) => readWhen(value(`${p}_ano`), value(`${p}_era`), calendar.divisor);
+  const filled = (p) => value(`${p}_ano`).trim();
   const data = filled('data') ? take('data') : null;
   const fim = filled('fim') ? take('fim') : null;
-  if ((filled('data') && !data) || (filled('fim') && !fim)) return 'Na data, preencha o ano; o mês vai de 1 a 12.';
-  if (fim && (!data || order(fim.ano, fim.mes ?? 12) < order(data.ano, data.mes ?? 0))) return 'O fim precisa de um início e não pode vir antes dele.';
+  if ((filled('data') && !data) || (filled('fim') && !fim)) return 'Na data, preencha um ano válido.';
+  if (fim && (!data || order(fim.ano) < order(data.ano))) return 'O fim precisa de um início e não pode vir antes dele.';
   const quando = value('quando');
-  return { data, fim, rel: !data && quando ? { quando, ref: value('ref') } : null };
+  return { data, fim, rel: !data && quando ? { quando, ref: value('ref') } : null, menor: el.elements.menor.checked ? '1' : '' };
 }
 
 // Campos das listas que ficam dentro da ficha, e não em coluna própria.

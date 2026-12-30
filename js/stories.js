@@ -8,7 +8,7 @@ import { period, readDate, order } from './dates.js';
 import { attach, encode, decode, linkify } from './mention.js';
 
 export const CATEGORIES = [['origem', 'Origem'], ['passado', 'Passado'], ['trajetoria', 'Trajetória']];
-const byDate = (a, b) => order(a.start_year, a.start_month) - order(b.start_year, b.start_month) || a.title.localeCompare(b.title);
+const byDate = (a, b) => order(a.start_year) - order(b.start_year) || a.title.localeCompare(b.title);
 
 export function storiesHtml({ entry, stories, calendar, targets, editable }) {
   const one = (s) => `<article class="story"><div class="head"><h3>${esc(s.title)}${s.hidden ? ' <span class="tag">Oculta</span>' : ''}</h3>
@@ -26,22 +26,18 @@ export function storiesHtml({ entry, stories, calendar, targets, editable }) {
   }).join('');
 }
 
-// Dia (se houver), mês, ano e, com marco divisor, de que lado dele.
-export function dateFields(prefix, legend, value, calendar, { day = false, required = false } = {}) {
+// Ano e, com marco divisor, de que lado dele.
+export function dateFields(prefix, legend, value, calendar, { required = false } = {}) {
   const era = calendar.divisor ? `<label>Marcação<select name="${prefix}_era">${[['depois', calendar.depois], ['antes', calendar.antes]].map(([v, t]) =>
     `<option value="${v}" ${(value?.ano < 0 ? 'antes' : 'depois') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '';
-  const num = (name, label, val, extra) => `<label>${label}<input name="${prefix}_${name}" type="number" step="1" ${extra} ${required ? 'required' : ''} value="${val ?? ''}"></label>`;
   return `<fieldset class="date"><legend>${legend}</legend>
-    ${day ? `<label>Dia (opcional)<input name="${prefix}_dia" type="number" min="1" max="99" value="${value?.dia ?? ''}"></label>` : ''}
-    ${num('mes', 'Mês', value?.mes, 'min="1" max="12"')}
-    ${num('ano', 'Ano', value ? (calendar.divisor ? Math.abs(value.ano) : value.ano) : '', calendar.divisor ? 'min="1"' : '')}${era}</fieldset>`;
+    <label>Ano<input name="${prefix}_ano" type="number" step="1" ${calendar.divisor ? 'min="1"' : ''} ${required ? 'required' : ''} value="${value ? (calendar.divisor ? Math.abs(value.ano) : value.ano) : ''}"></label>${era}</fieldset>`;
 }
-export const takeDate = (el, prefix, calendar) => readDate(el.elements[`${prefix}_mes`].value, el.elements[`${prefix}_ano`].value,
-  el.elements[`${prefix}_era`]?.value, calendar.divisor);
+export const takeDate = (el, prefix, calendar) => readDate(el.elements[`${prefix}_ano`].value, el.elements[`${prefix}_era`]?.value, calendar.divisor);
 
 export function editStory(root, { story, entry, category, calendar, targets, canHide, done }) {
-  const start = story && { mes: story.start_month, ano: story.start_year };
-  const end = story && story.end_year !== null ? { mes: story.end_month, ano: story.end_year } : null;
+  const start = story && { ano: story.start_year };
+  const end = story && story.end_year !== null ? { ano: story.end_year } : null;
   const dialog = openDialog(root, `<form><h2>${story ? 'Editar história' : 'Nova história'}</h2>
     <label>Título<input name="title" required maxlength="120" value="${esc(story?.title)}"></label>
     ${entry.kind === 'personagens' ? `<label>Parte da vida<select name="category">${[['', 'História'], ...CATEGORIES].map(([v, t]) => `<option value="${v}" ${v === (story ? story.category ?? '' : category) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
@@ -56,10 +52,10 @@ export function editStory(root, { story, entry, category, calendar, targets, can
     const ranged = el.elements.range.checked;
     const to = ranged ? takeDate(el, 'end', calendar) : null;
     if (!title) { toast('Dê um título.'); return false; }
-    if (!from || (ranged && !to)) { toast('Preencha mês (1 a 12) e ano.'); return false; }
-    if (to && order(to.ano, to.mes) < order(from.ano, from.mes)) { toast('O fim não pode ser antes do início.'); return false; }
-    const values = { title, body: encode(el.elements.body.value.trim(), targets), start_year: from.ano, start_month: from.mes,
-      end_year: to?.ano ?? null, end_month: to?.mes ?? null,
+    if (!from || (ranged && !to)) { toast('Preencha o ano.'); return false; }
+    if (to && order(to.ano) < order(from.ano)) { toast('O fim não pode ser antes do início.'); return false; }
+    const values = { title, body: encode(el.elements.body.value.trim(), targets), start_year: from.ano, start_month: null,
+      end_year: to?.ano ?? null, end_month: null,
       ...(entry.kind === 'personagens' ? { category: el.elements.category.value || null } : {}),
       ...(canHide ? { hidden: el.elements.hidden.checked } : {}) };
     const query = story ? db.from('stories').update(values).eq('id', story.id).eq('updated_at', story.updated_at)

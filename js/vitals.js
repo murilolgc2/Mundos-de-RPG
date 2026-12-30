@@ -32,9 +32,21 @@ function statsHtml(entry, byId, bonus) {
     STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key].base)}</td><td><strong>${levelText(stats[key].now)}</strong></td>${plus ? morphed(key) : ''}</tr>`).join('')}</tbody></table>`;
 }
 
-export function vitalsFields(entry) {
+// O ano de nascimento é guardado com sinal: negativo é antes do marco.
+export function applyBirth(sheet) {
+  const year = String(sheet.nascimento ?? '').trim();
+  if (year && sheet.nascimento_era) sheet.nascimento = String(sheet.nascimento_era === 'antes' ? -Math.abs(Number(year)) : Math.abs(Number(year)));
+  delete sheet.nascimento_era;
+  if (!year) delete sheet.nascimento;
+  return sheet;
+}
+
+export function vitalsFields(entry, calendar = {}) {
   const data = entry.sheet ?? {};
-  return `<label>Estado<select name="estado">${options([['', 'Não mostrar'], ...Object.entries(STATES)], data.estado)}</select></label>
+  const born = data.nascimento ?? '';
+  const era = calendar.divisor ? `<label>Marcação do nascimento<select name="nascimento_era">${options([['depois', esc(calendar.depois)], ['antes', esc(calendar.antes)]], Number(born) < 0 ? 'antes' : 'depois')}</select></label>` : '';
+  return `<label>Ano de nascimento<input name="nascimento" type="number" step="1" value="${esc(calendar.divisor && born ? Math.abs(Number(born)) : born)}"><small class="muted">Aparece na linha do tempo.</small></label>${era}
+    <label>Estado<select name="estado">${options([['', 'Não mostrar'], ...Object.entries(STATES)], data.estado)}</select></label>
     <label>Idade<input name="idade" type="number" min="0" step="1" value="${esc(data.idade)}"><small class="muted" data-age-hint></small></label>
     <label>Sexo<select name="sexo"></select></label>
     <label>Altura em cm<input name="altura" type="number" min="1" step="1" value="${esc(data.altura)}" placeholder="175"><small class="muted" data-height-hint></small></label>
@@ -94,14 +106,16 @@ export async function saveEntry(entry, changes) {
 }
 
 // Janela dos dados pessoais dos NPCs (nos personagens eles ficam na aba Identidade).
-export function editVitals(root, entry, byId, done) {
+export function editVitals(root, entry, byId, done, calendar) {
   let check;
-  const dialog = openDialog(root, `<form><h2>Dados de ${esc(entry.name)}</h2><div class="grid">${vitalsFields(entry)}</div>
+  const dialog = openDialog(root, `<form><h2>Dados de ${esc(entry.name)}</h2><div class="grid">${vitalsFields(entry, calendar)}</div>
     <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
     const problem = check();
     if (problem) { toast(problem); return false; }
     const sheet = { ...entry.sheet };
-    for (const key of ['estado', 'idade', 'sexo', 'lideranca', 'altura', ...STATS.map(([k]) => `at_${k}`)]) sheet[key] = el.elements[key].value;
+    for (const key of ['estado', 'idade', 'sexo', 'lideranca', 'altura', 'nascimento', ...STATS.map(([k]) => `at_${k}`)]) sheet[key] = el.elements[key].value;
+    sheet.nascimento_era = el.elements.nascimento_era?.value;
+    applyBirth(sheet);
     sheet.imortal = el.elements.imortal.checked ? '1' : '';
     for (const key of Object.keys(sheet)) if (sheet[key] === '') delete sheet[key];
     if (!await saveEntry(entry, { sheet })) return false;

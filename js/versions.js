@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.42.0', date: '2026-12-30', title: 'Árvore da família e linha do tempo por ano', changes: [
+    'Na página da família ou do clã, a árvore mostra só quem tem a marca dela.',
+    'A linha do tempo conta apenas o ano: mês e dia saíram.',
+    'Nascimentos aparecem como marcas menores, e um evento também pode ser marcado como menor.',
+    'Um evento ou uma história pode ocupar o lugar da troca de contagem (A.C e D.C).',
+    'O status a mais de uma forma vai de +1 até +5.'] },
   { version: '0.41.0', date: '2026-12-29', title: 'Reinos, Lorde e menu Editar', changes: [
     'Nova aba Reinos, com localização, família real, sistema de governo e cargos de cada sistema.',
     'Na realeza, o líder do clã é Lorde ou Lady.',

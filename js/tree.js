@@ -13,12 +13,13 @@ const rank = (label) => { const i = ORDER.findIndex((o) => label.startsWith(o));
 const sexesOf = (entries) => Object.fromEntries(entries.map((e) => [e.id, e.sheet?.sexo]));
 const deadOf = (entries) => new Set(entries.filter((e) => e.sheet?.estado === 'morto').map((e) => e.id));
 
-export function genealogy({ page, entries, rows, members, url, href, editable }) {
+export function genealogy({ page, entries, rows, members, url, href, editable, only = false }) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const known = rows.filter((r) => byId[r.person_id] && byId[r.relative_id]);
   const sexes = sexesOf(entries);
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), known, byId);
-  const current = () => members.includes(focused.get(page)) || known.some((r) => [r.person_id, r.relative_id].includes(focused.get(page))) ? focused.get(page) : members[0];
+  // Na página da família só aparece quem tem a marca dela; os parentes de fora ficam nas fichas de cada um.
+  const current = () => members.includes(focused.get(page)) || (!only && known.some((r) => [r.person_id, r.relative_id].includes(focused.get(page)))) ? focused.get(page) : members[0];
 
   // Símbolo da família ou do clã, como marca-d'água. Com mais de um, o fundo é dividido entre eles.
   const mark = (person) => {
@@ -35,9 +36,10 @@ export function genealogy({ page, entries, rows, members, url, href, editable })
     const focus = current();
     const head = `<div class="head"><h2>Árvore genealógica</h2>${editable ? '<button data-family>Editar parentes</button>' : ''}</div>`;
     if (!focus) return `<section class="paper genealogy">${head}<p>Ninguém nesta família ainda. Escolha este clã ou família na ficha de um personagem ou NPC.</p></section>`;
-    const levels = generations(known, members, Object.fromEntries(entries.map((e) => [e.id, e.sheet?.idade])), focus);
+    const levels = generations(known, members, Object.fromEntries(entries.map((e) => [e.id, e.sheet?.idade])), focus)
+      .map((level) => only ? level.filter((id) => members.includes(id)) : level).filter((level) => level.length);
     const ids = levels.flat();
-    if (ids.length < 2) return `<section class="paper genealogy">${head}<p>Nenhum parente cadastrado ainda.</p></section>`;
+    if (ids.length < (only ? 1 : 2)) return `<section class="paper genealogy">${head}<p>Nenhum parente cadastrado ainda.</p></section>`;
     const relatives = ids.map((id) => [id, kinship(known, focus, id, sexes, deadOf(entries))]).filter(([, label]) => label).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1]));
     const labels = Object.fromEntries(relatives);
     return `<section class="paper genealogy">${head}

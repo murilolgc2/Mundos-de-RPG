@@ -24,18 +24,18 @@ test('menção é guardada pelo cadastro e volta com o nome', () => {
 });
 const cal = readCalendar({ divisor: true, antes: 'A.Q', depois: 'D.Q', hoje: { dia: 5, mes: 2, ano: 30 } });
 test('datas com e sem marco divisor', () => {
-  assert.equal(dateText({ mes: 3, ano: -20 }, cal), '03/20 A.Q');
-  assert.equal(dateText(cal.hoje, cal), '05/02/30 D.Q');
-  assert.equal(dateText({ mes: 3, ano: 1024 }, readCalendar({})), '03/1024');
-  assert.equal(period({ start_year: 1, start_month: 1, end_year: 2, end_month: 12 }, cal), '01/1 D.Q a 12/2 D.Q');
-  assert.deepEqual(readDate('3', '10', 'antes', true), { mes: 3, ano: -10 });
-  assert.equal(readDate('13', '10', 'depois', true), null);
-  assert.equal(readDate('3', '0', 'depois', true), null);
+  assert.equal(dateText({ mes: 3, ano: -20 }, cal), '20 A.Q');
+  assert.equal(dateText(cal.hoje, cal), '30 D.Q');
+  assert.equal(dateText({ mes: 3, ano: 1024 }, readCalendar({})), '1024');
+  assert.equal(period({ start_year: 1, start_month: 1, end_year: 2, end_month: 12 }, cal), '1 D.Q a 2 D.Q');
+  assert.deepEqual(readDate('10', 'antes', true), { ano: -10 });
+  assert.equal(readDate('', 'depois', true), null);
+  assert.equal(readDate('0', 'depois', true), null);
 });
 test('linha do tempo: o mais novo em cima e períodos sobrepostos em faixas separadas', () => {
   const s = (id, a, am, b = null, bm = null) => ({ id, start_year: a, start_month: am, end_year: b, end_month: bm });
   const out = layout([s('velho', -5, 3), s('longo', 1, 1, 10, 1), s('meio', 4, 1), s('novo', 20, 1)]);
-  assert.deepEqual(out.points.map((p) => [p.ano, p.mes]), [[20, 1], [10, 1], [4, 1], [1, 1], [-5, 3]]);
+  assert.deepEqual(out.points.map((p) => p.ano), [20, 10, 4, 1, -5]);
   const by = Object.fromEntries(out.items.map((i) => [i.story.id, [i.top, i.bottom, i.lane]]));
   assert.deepEqual(by, { novo: [0, 0, 0], longo: [1, 3, 0], meio: [2, 2, 1], velho: [4, 4, 0] });
   assert.equal(out.lanes, 2);

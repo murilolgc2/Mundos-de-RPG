@@ -176,6 +176,9 @@ fieldset.date{display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr
 .timeline .events{padding-bottom:.75rem;min-width:0;display:flex;flex-direction:column;gap:.5rem}
 .timeline .event{display:block;text-decoration:none;color:inherit;border:1px solid #0002;border-left:6px solid var(--k);border-radius:6px;padding:.4rem .7rem;background:#fff6;overflow-wrap:anywhere}
 .timeline .event span,.timeline .event small{display:block}
+.timeline .event.minor{font-size:.85rem;border-width:1px;border-left-width:3px;border-style:dashed;border-left-style:solid;padding:.15rem .5rem;background:none}
+.timeline .event.minor strong{font-weight:600}.timeline .event.minor small{display:inline}
+.timeline .divider .event{text-align:left;max-width:28rem;margin:.3rem auto}.timeline .divider p{margin:.2rem auto;max-width:34rem}
 .timeline .bar{position:relative;justify-self:center;width:5px;margin:.6rem 0;background:var(--k);border-radius:3px;min-height:.8rem}
 .timeline .bar::before,.timeline .bar::after{content:'';position:absolute;left:-4px;width:13px;height:13px;border-radius:50%;background:var(--k)}
 .timeline .bar::before{top:-6px}.timeline .bar::after{bottom:-6px}

@@ -1,60 +1,80 @@
+import { PEOPLE } from './rules.js';
+
+const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 // Calendário do mundo. Anos antes do marco são negativos; não existe ano zero quando há marco.
 const int = (v) => /^-?\d{1,7}$/.test(String(v ?? '').trim()) ? Number(v) : null;
-const two = (n) => String(n).padStart(2, '0');
 
-export function readDate(mes, ano, era, divisor) {
-  const m = int(mes);
+// Só o ano conta. Devolve null se estiver vazio ou inválido.
+export function readDate(ano, era, divisor) {
   let y = int(ano);
-  if (!(m >= 1 && m <= 12) || y === null || (divisor && y === 0)) return null;
+  if (y === null || (divisor && y === 0)) return null;
   if (divisor) y = era === 'antes' ? -Math.abs(y) : Math.abs(y);
-  return { mes: m, ano: y };
+  return { ano: y };
 }
+export const readWhen = readDate;
 
 export function readCalendar(saved) {
   const s = saved && typeof saved === 'object' ? saved : {};
   const word = (v, fallback) => String(v ?? '').trim().slice(0, 12) || fallback;
-  const h = s.hoje ?? {};
-  const [dia, mes, ano] = [int(h.dia), int(h.mes), int(h.ano)];
+  const ano = int(s.hoje?.ano);
   return { divisor: !!s.divisor, antes: word(s.antes, 'A.C'), depois: word(s.depois, 'D.C'), marco: String(s.marco ?? '').slice(0, 2000),
-    hoje: mes >= 1 && mes <= 12 && ano !== null ? { ...(dia >= 1 && dia <= 99 ? { dia } : {}), mes, ano } : null };
+    marco_id: String(s.marco_id ?? ''), hoje: ano !== null ? { ano } : null };
 }
 
 export const yearText = (ano, cal) => cal.divisor ? `${Math.abs(ano)} ${ano < 0 ? cal.antes : cal.depois}` : `${ano}`;
-export const dateText = ({ dia, mes, ano }, cal) => `${mes && dia ? `${two(dia)}/` : ''}${mes ? `${two(mes)}/` : ''}${yearText(ano, cal)}`;
+export const dateText = ({ ano }, cal) => yearText(ano, cal);
 export const period = (s, cal) => {
-  const start = dateText({ mes: s.start_month, ano: s.start_year }, cal);
-  return s.end_year === null || s.end_year === undefined ? start : `${start} a ${dateText({ mes: s.end_month, ano: s.end_year }, cal)}`;
+  const start = yearText(s.start_year, cal);
+  return s.end_year === null || s.end_year === undefined || s.end_year === s.start_year ? start : `${start} a ${yearText(s.end_year, cal)}`;
 };
-export const order = (ano, mes) => ano * 12 + mes;
-
-// Data de um evento: o ano basta; mês e dia são opcionais. Devolve null se estiver vazia ou inválida.
-export function readWhen(dia, mes, ano, era, divisor) {
-  const m = int(mes);
-  let y = int(ano);
-  if (y === null || (divisor && y === 0) || (String(mes ?? '').trim() && !(m >= 1 && m <= 12))) return null;
-  if (divisor) y = era === 'antes' ? -Math.abs(y) : Math.abs(y);
-  const d = int(dia);
-  return { ...(m && d >= 1 && d <= 99 ? { dia: d } : {}), ...(m ? { mes: m } : {}), ano: y };
-}
+export const order = (ano) => ano;
 
 // Os eventos entram na linha do tempo pela data ou, sem ela, antes ou depois de outro acontecimento.
 export function eventItems(entries) {
   return entries.filter((e) => e.kind === 'eventos').map((e) => {
-    const { data, fim, rel } = e.sheet ?? {};
+    const { data, fim, rel, menor } = e.sheet ?? {};
     const dated = Number.isInteger(data?.ano);
-    return { id: e.id, event: e, title: e.name, hidden: e.hidden, start_year: dated ? data.ano : null, start_month: dated ? data.mes ?? null : null, start_day: dated ? data.dia : null,
-      end_year: dated && Number.isInteger(fim?.ano) ? fim.ano : null, end_month: dated ? fim?.mes ?? null : null,
+    return { id: e.id, event: e, title: e.name, hidden: e.hidden, minor: menor === '1', start_year: dated ? data.ano : null,
+      end_year: dated && Number.isInteger(fim?.ano) ? fim.ano : null,
       rel: !dated && (rel?.quando === 'antes' || rel?.quando === 'depois') ? rel : null };
   }).filter((i) => i.start_year !== null || i.rel);
+}
+
+// Nascimentos: o ano escrito na ficha ou, para quem está vivo, o ano atual do mundo menos a idade.
+export function birthItems(entries, calendar) {
+  return entries.filter((e) => PEOPLE.includes(e.kind)).flatMap((e) => {
+    const { nascimento, idade, estado } = e.sheet ?? {};
+    let year = int(nascimento);
+    const estimated = year === null;
+    const age = int(idade);
+    if (estimated) {
+      if (!calendar.hoje || age === null || age < 0 || estado === 'morto' || estado === 'desconhecido') return [];
+      year = calendar.hoje.ano - age;
+      if (calendar.divisor && calendar.hoje.ano > 0 && year <= 0) year -= 1; // não existe ano zero
+    }
+    return [{ id: `nascimento-${e.id}`, person: e, title: `Nascimento de ${e.name}`, hidden: e.hidden, minor: true, estimated, start_year: year, end_year: null }];
+  });
+}
+
+// O evento ou a história que marca a troca de contagem sai das datas e ocupa o lugar do divisor.
+// Vale o escolhido no calendário ou, sem escolha, o que tiver o mesmo nome escrito no marco.
+export function takeMark(items, calendar, text) {
+  const wanted = fold(text ?? '').trim();
+  const mark = !calendar.divisor ? null : items.find((i) => i.id === calendar.marco_id)
+    ?? (wanted && items.find((i) => !i.person && fold(i.title).trim() === wanted)) ?? null;
+  if (!mark) return { mark: null, rest: items };
+  const rest = items.filter((i) => i !== mark).map((i) => i.rel?.ref === mark.id ? { ...i, rel: { ...i.rel, ref: 'marco' } } : i);
+  return { mark, rest };
 }
 
 // Linha do tempo: um ponto por data (o mais novo em cima) e faixas para períodos que se cruzam.
 export function layout(stories, divisor = false) {
   const has = (v) => v !== null && v !== undefined;
-  const key = (d) => order(d.ano, d.mes ?? 0);
+  const key = (d) => order(d.ano);
   const ends = (s) => {
-    const start = { ano: s.start_year, mes: s.start_month, ...(s.start_day ? { dia: s.start_day } : {}) };
-    return [start, has(s.end_year) ? { ano: s.end_year, mes: s.end_month } : start];
+    const start = { ano: s.start_year };
+    return [start, has(s.end_year) ? { ano: s.end_year } : start];
   };
   const dated = stories.filter((s) => has(s.start_year));
   const all = new Map();

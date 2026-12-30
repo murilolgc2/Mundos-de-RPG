@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted } from '../js/rules.js';
+import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted , raceBonus } from '../js/rules.js';
 
 const race = (id, sheet) => [id, { id, sheet }];
 const byId = Object.fromEntries([
@@ -73,4 +73,9 @@ test('o status transformado soma o bônus e para no 10', () => {
   assert.equal(boosted(9, 5), 10);
   assert.equal(boosted(null, 2), 2);
   assert.equal(boosted(null, 0), null);
+});
+
+test('o status a mais de uma forma vai até +5', () => {
+  const byId = { r: { id: 'r', kind: 'racas', sheet: { transforma: '1', bn_forca: '9' } } };
+  assert.equal(raceBonus({ race_id: 'r' }, byId).forca, 5);
 });

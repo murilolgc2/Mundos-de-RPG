@@ -1,5 +1,5 @@
 import { esc, toast } from './ui.js';
-import { vitalsHtml, vitalsFields, bindVitals, saveEntry } from './vitals.js';
+import { vitalsHtml, vitalsFields, applyBirth, bindVitals, saveEntry } from './vitals.js';
 import { openDialog } from './dialog.js';
 import { SHEET_CARDS, sheetCards, balance, itemType, originPlace } from './lib.js';
 import { equipment } from './extras.js';
@@ -65,7 +65,7 @@ export function chooseAbilities(root, entry, groups, done) {
   });
 }
 
-export function editSheet(root, entry, sources, done) {
+export function editSheet(root, entry, sources, done, calendar) {
   const byId = Object.fromEntries(sources.map((e) => [e.id, e]));
   let check;
   const data = entry.sheet ?? {};
@@ -95,7 +95,7 @@ export function editSheet(root, entry, sources, done) {
   const card = (key) => group(SHEET_CARDS.find((c) => c[0] === key));
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
-      ${vitalsFields(entry)}
+      ${vitalsFields(entry, calendar)}
       ${['raca', 'raca2'].map(card).join('')}`],
     ['Trajetória', ['prof', 'classe', 'origem'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
@@ -113,6 +113,8 @@ export function editSheet(root, entry, sources, done) {
       if (value.trim()) sheet[key] = value.trim();
       else delete sheet[key];
     }
+    if (!('nascimento' in fields) || !fields.nascimento.trim()) delete sheet.nascimento;
+    applyBirth(sheet);
     if (!await saveEntry(entry, { sheet, race_id: race_id || null })) return false;
     done();
     return true;

@@ -233,10 +233,12 @@ export function formRange(entry, byId, abilities) {
 // Bônus que a raça dá transformada (no híbrido, o melhor das duas). Só raça que transforma.
 export function raceBonus(entry, byId) {
   return Object.fromEntries(STATS.map(([key]) => [key, Math.max(0, ...[entry.race_id, entry.sheet?.raca2_id]
-    .filter((id) => raceForms({ race_id: id }, byId) > 1).map((id) => raceValue(id, byId, `bn_${key}`) ?? 0))]).filter(([, v]) => v));
+    .filter((id) => raceForms({ race_id: id }, byId) > 1).map((id) => Math.min(MAX_BONUS, raceValue(id, byId, `bn_${key}`) ?? 0)))]).filter(([, v]) => v));
 }
+// Numa forma, cada status ganha de +1 até +5, mesmo juntando raça e habilidades.
+export const MAX_BONUS = 5;
 const addBonus = (list) => list.reduce((sum, bonus) => {
-  for (const [key, value] of Object.entries(bonus ?? {})) if (value) sum[key] = (sum[key] ?? 0) + Number(value);
+  for (const [key, value] of Object.entries(bonus ?? {})) if (value) sum[key] = Math.min(MAX_BONUS, (sum[key] ?? 0) + Number(value));
   return sum;
 }, {});
 // Bônus da forma escolhida (0 é a normal). As primeiras formas são as da raça, com as habilidades que
