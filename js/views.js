@@ -1,3 +1,4 @@
+import { setTongues } from './tongue.js';
 import { db } from './supabase.js';
 import { app, esc, toast, must } from './ui.js';
 import { inviteLink, SECTIONS, HIDDEN, LEARNED, findSection } from './lib.js';
@@ -97,6 +98,10 @@ export async function rpg(user, route, isCurrent, refresh) {
   const people = members.map((m) => ({ ...m, name: m.profiles?.name ?? 'Jogador', owner: m.user_id === found.owner_id }));
   const invite = can.manager && section === 'participantes' ? await must(db.from('rpg_invites').select('code').eq('rpg_id', id).single()) : null;
   if (!isCurrent()) return;
+
+  const speech = await must(db.from('entries').select('id,kind,name,race_id,sheet').eq('rpg_id', id).in('kind', ['idiomas', 'personagens', 'npcs', 'racas']));
+  if (!isCurrent()) return;
+  setTongues({ entries: speech, user: user.id, all: can.seesHidden });
 
   let body;
   let page;

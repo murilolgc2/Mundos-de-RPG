@@ -16,6 +16,7 @@ import { mapHtml, bindMap } from './map.js';
 import { readCalendar, readWhen, relText, dateText, order } from './dates.js';
 import { dateFields } from './stories.js';
 import { thumb, cropFields, bindCrop } from './crop.js';
+import { worldHtml, bindWorld } from './world.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const slug = (type) => fold(type).replace(/[^a-z]/g, '');
@@ -25,7 +26,7 @@ const kindFilter = {};
 const searches = {};
 const shownForm = new Map(); // em que forma cada um está sendo visto (0 é a normal)
 
-const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao', 'reinos']; // abas sem bloco de habilidades
+const NO_TRAITS = ['historias', 'eventos', 'missoes', 'localizacao', 'reinos', 'economia', 'idiomas']; // abas sem bloco de habilidades
 const category = (a) => ABILITY_CATEGORIES.find((c) => c[0] === a.category)?.[1];
 const tagName = (a) => TAGS.find((t) => t[0] === a.tag)?.[1];
 const elementName = (a, targets) => a.element_id && targets.find((t) => t.id === a.element_id)?.name;
@@ -95,6 +96,7 @@ export async function content(ctx) {
   const titles = leadership(entries.filter((e) => PEOPLE.includes(e.kind)), relations.filter((r) => byId[r.person_id] && byId[r.relative_id]), byId);
   const filter = kindFilter[section] ?? '';
   let tree;
+  const worldCtx = { entries, byId, link, members, manager: can.manager, editable: !!entry && can.edit(entry) };
   const kingdomHtml = (kingdom) => {
     const { local_id, familia_id, cargos = {}, sistema } = kingdom.sheet ?? {};
     const family = byId[familia_id];
@@ -256,9 +258,9 @@ export async function content(ctx) {
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
         ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus })}
-          <article class="paper">${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${offices}${chapters}${events}${traits}</article>`
+          <article class="paper">${worldHtml(entry, worldCtx)}${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${offices}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
-          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${realm}${offices}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
+          <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${realm}${worldHtml(entry, worldCtx)}${offices}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
     const list = entries.filter((e) => e.kind === section && (!typed || !filter || typed[2](e) === filter));
@@ -408,6 +410,7 @@ export async function content(ctx) {
     click('[data-new-story]', (el) => write(null, el.dataset.newStory));
     click('[data-story]', (el) => write(stories.find((s) => s.id === el.dataset.story)));
     if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
+    if (entry) bindWorld(root, entry, worldCtx, refresh);
     click('[data-vitals]', () => editVitals(root, entry, byId, refresh, calendar));
     click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh, calendar));
     click('[data-offices]', () => editOffices(root, entry, entries.filter((e) => PEOPLE.includes(e.kind)), refresh));
@@ -438,8 +441,9 @@ export async function content(ctx) {
         const term = fold(box.value);
         searches[section] = box.value;
         // Achar o superior pelo nome mostra o que está dentro dele.
+        const said = (el) => fold([el.textContent, ...[...el.querySelectorAll('[data-read]')].map((t) => t.dataset.read)].join(' '));
         const under = (el) => [...root.querySelectorAll('.place')].some((g) => g.contains(el) && fold(g.querySelector('h2').textContent).includes(term));
-        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !fold(el.textContent).includes(term) && !under(el) : 'nested' in el.dataset; });
+        root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !said(el).includes(term) && !under(el) : 'nested' in el.dataset; });
         root.querySelectorAll('[data-group]').forEach((group) => { group.hidden = !group.querySelector('.card:not([hidden])'); });
       };
       box.oninput = apply;

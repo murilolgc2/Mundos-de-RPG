@@ -1,4 +1,5 @@
 // Miniatura: um quadrado igual em todo lugar, com o foco e o zoom escolhidos junto da foto.
+import { bare } from './alphabets.js';
 import { escapeHtml as esc } from './lib.js';
 
 const within = (v, min, max, fallback) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.min(max, Math.max(min, Number(v))) : fallback);
@@ -6,7 +7,7 @@ export const readCrop = (c) => ({ x: within(c?.x, 0, 100, 50), y: within(c?.y, 0
 // Só números conferidos entram no style.
 export const cropStyle = (c) => { const { x, y, z } = readCrop(c); return `object-position:${x}% ${y}%;transform-origin:${x}% ${y}%;transform:scale(${z})`; };
 export const frame = (url, crop) => `<span class="frame"><img src="${esc(url)}" alt="" loading="lazy" style="${cropStyle(crop)}"></span>`;
-export const thumb = (url, name, crop) => url ? frame(url, crop) : `<span class="initial" aria-hidden="true">${esc([...name][0])}</span>`;
+export const thumb = (url, name, crop) => url ? frame(url, crop) : `<span class="initial" aria-hidden="true">${esc([...bare(name)][0] ?? '?')}</span>`;
 
 export const cropFields = () => `<fieldset class="crop" data-crop hidden><legend>Miniatura</legend>
   <div class="crop-view" data-crop-view title="Arraste para escolher o foco"><span class="frame"><img alt="Prévia da miniatura"></span></div>

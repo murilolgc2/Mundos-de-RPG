@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.45.0', date: '2026-12-30', title: 'Economia e idiomas', changes: [
+    'Nova aba Economia: cada sistema tem três moedas, a relação entre elas, câmbio com outros sistemas e um conversor.',
+    'Nova aba Idiomas: o mestre dá nome ao idioma e escolhe o alfabeto. Para os alfabetos de imagem, envie a imagem do modelo.',
+    'Escreva =Idioma: frase= em textos, títulos e nomes. Quem conhece o idioma passa o mouse (ou toca) e lê.',
+    'Personagens e NPCs têm Idiomas conhecidos e Personagem atual de. A raça principal dá um idioma e os reinos têm um idioma padrão.',
+  ] },
   { version: '0.44.0', date: '2026-12-30', title: 'Status das raças e do híbrido', changes: [
     'O status base da raça vai até 10.',
     'A evolução só soma em cima da raça original; a sub-raça tem os mesmos status dela.',

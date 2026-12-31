@@ -5,7 +5,9 @@ import * as views from './views.js';
 import { stop } from './dashboard.js';
 import { VERSIONS } from './versions.js';
 import { watchMentions } from './mention.js';
+import { watchTongues, clearTongues } from './tongue.js';
 watchMentions();
+watchTongues();
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -36,6 +38,7 @@ async function render(soft = false) {
     return true;
   };
   stop();
+  if (parseRoute(location.hash).view !== 'rpg') clearTongues();
   let route = parseRoute(location.hash);
   if (!user) {
     // Guarda o convite: o login do Google volta sem o final do endereço.

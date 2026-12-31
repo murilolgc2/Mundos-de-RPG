@@ -1,5 +1,5 @@
 export const SECTIONS = [
-  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['reinos', 'Reinos', '👑'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺']] },
+  { group: 'Mundo', items: [['personagens', 'Personagens', '♟'], ['npcs', 'NPCs', '☺'], ['racas', 'Raças', '❖'], ['clas', 'Clãs e Famílias', '⚜'], ['reinos', 'Reinos', '👑'], ['afiliacoes', 'Afiliações', '🤝'], ['bestiario', 'Bestiário', '🐾'], ['localizacao', 'Localizações', '🗺'], ['economia', 'Economia', '🪙'], ['idiomas', 'Idiomas', '🔤']] },
   { group: 'Poderes', items: [['aprendidas', 'Habilidades aprendidas', '★'], ['geneticas', 'Habilidade Genética', '🧬'], ['dadivas', 'Bênçãos', '✧'], ['maldicoes', 'Maldições', '☠'], ['armas', 'Equipamentos', '⚔']] },
   { group: 'Tempo', items: [['historias', 'História', '📖'], ['eventos', 'Eventos', '🎇'], ['missoes', 'Missões', '🎯'], ['linha-do-tempo', 'Linha do tempo', '⏳']] },
 ];
