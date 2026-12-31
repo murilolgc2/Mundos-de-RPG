@@ -1,6 +1,7 @@
 import { esc, toast } from './ui.js';
 import { vitalsHtml, vitalsFields, applyBirth, bindVitals, saveEntry } from './vitals.js';
 import { openDialog } from './dialog.js';
+import { mutationKind } from './rules.js';
 import { SHEET_CARDS, sheetCards, balance, itemType, originPlace } from './lib.js';
 import { equipment } from './extras.js';
 
@@ -19,12 +20,14 @@ const ICONS = {
   armadura: svg('<path d="M4 20v-8a8 8 0 0 1 16 0v3l-7 1v-4h7M4 20h7l2-4"/>'),
   artefato: svg('<circle cx="12" cy="15" r="6"/><path d="M9 9.500L7 6l2-3h6l2 3-2 3.500"/>'),
 };
+ICONS.bencao = svg('<path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/><circle cx="12" cy="12" r="3"/>');
+ICONS.maldicao = svg('<path d="M12 3a8 8 0 0 0-5 14v4h10v-4a8 8 0 0 0-5-14zM10 21v-2M14 21v-2"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/>');
 ICONS.armadura2 = ICONS.armadura;
 ICONS.artefato2 = ICONS.artefato;
 const COUNTERS = [['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
 // ref(ficha) devolve o link (ou o nome travado, se oculta). view troca título e imagem na transformação.
-export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form, bonus }) {
+export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form, bonus, band = '' }) {
   const data = entry.sheet ?? {};
   const card = (c) => `<section class="trait">${ICONS[c.key]}<div><h2>${c.label}</h2>
     ${c.name ? `<strong>${c.link ? ref(c.link) : esc(c.name)}</strong>` : ''}
@@ -42,6 +45,7 @@ export function sheetHtml(entry, picture, byId, ref, title, { name, heading, for
       <div class="side-r">${right.map(card).join('')}</div>
       ${vitalsHtml(entry, byId, title, form, bonus)}
     </div>
+    ${band}
     ${stats.length ? `<dl class="paper stats">${stats.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(data[key])}</dd></div>`).join('')}</dl>` : ''}
     ${bag.length || extra.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${extra.map((e) => `<li>${ref(e)}</li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
 }
@@ -75,7 +79,7 @@ export function editSheet(root, entry, sources, done, calendar) {
   const input = (name, label, max = 80) => `<label>${label}<input name="${name}" maxlength="${max}" value="${esc(data[name])}"></label>`;
   const area = (name, label, max, rows) => `<label>${label}<textarea name="${name}" rows="${rows}" maxlength="${max}">${esc(data[name])}</textarea></label>`;
   const linked = {
-    raca: ['race_id', 'racas', entry.race_id, 'Raças'], afil: ['afil_id', 'afiliacoes', data.afil_id, 'Afiliações'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs e Famílias'],
+    raca: ['race_id', 'racas', entry.race_id, 'Raças'], afil: ['afil_id', 'afiliacoes', data.afil_id, 'Afiliações'], raca2: ['raca2_id', 'racas', data.raca2_id, 'Raças'], bencao: ['bencao_id', 'racas', data.bencao_id, 'Raças'], maldicao: ['maldicao_id', 'racas', data.maldicao_id, 'Raças'], cla: ['clan_id', 'clas', entry.clan_id, 'Clãs e Famílias'],
     pet: ['pet_id', 'bestiario', data.pet_id, 'Bestiário'], prof: ['prof_id', 'profissoes', data.prof_id, 'Profissões'],
     origem: ['origem_id', 'localizacao', originPlace(entry, byId), 'Localizações'],
     ...Object.fromEntries([['arma', 'arma'], ['armadura', 'armadura'], ['armadura2', 'armadura'], ['artefato', 'artefato'], ['artefato2', 'artefato']]
@@ -85,7 +89,9 @@ export function editSheet(root, entry, sources, done, calendar) {
     const label = key === 'cla' ? 'Clã ou família' : name;
     if (linked[key]) {
       const [field, kind, chosen, tab, type] = linked[key];
-      const list = sources.filter((e) => e.kind === kind && (!type || itemType(e) === type));
+      // Raças que são bênção ou maldição só aparecem no campo delas.
+      const mutation = key === 'bencao' || key === 'maldicao' ? key : null;
+      const list = sources.filter((e) => e.kind === kind && (!type || itemType(e) === type) && (kind !== 'racas' || mutationKind(e.id, byId) === mutation));
       // A afiliação pede também o cargo; o nome digitado antes de existir o cadastro é mantido.
       const extra = key === 'prof' ? input('prof_nome', 'Ou escreva o nome') : key === 'origem' ? `${input('origem_nome', 'Ou escreva o nome')}${area('origem_desc', 'Sobre a origem (opcional)', 800, 2)}` : key !== 'afil' ? '' : `${input('afil_cargo', 'Cargo na afiliação')}${data.afil_nome ? `<input type="hidden" name="afil_nome" value="${esc(data.afil_nome)}">` : ''}`;
       return `<label>${label}<select name="${field}">${options(list, chosen)}</select>${list.length ? '' : `<small class="muted">${type ? `Nenhum item deste tipo em ${tab}.` : `Nada cadastrado em ${tab} ainda.`}</small>`}</label>${extra}`;
@@ -96,7 +102,7 @@ export function editSheet(root, entry, sources, done, calendar) {
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
       ${vitalsFields(entry, calendar)}
-      ${['raca', 'raca2'].map(card).join('')}`],
+      ${['raca', 'raca2', 'bencao', 'maldicao'].map(card).join('')}`],
     ['Trajetória', ['prof', 'classe', 'origem'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
     ['Números e mochila', `${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],

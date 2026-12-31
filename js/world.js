@@ -3,6 +3,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
+import { mutationKind } from './rules.js';
 import { coins, breakdown, rate, convert, readNumber } from './money.js';
 import { COMUM, knownTongues, raceTongue } from './alphabets.js';
 import { alphabetHtml, editAlphabet } from './charts.js';
@@ -115,7 +116,8 @@ function editSpeaks(root, entry, ctx, done) {
 export function worldHtml(entry, ctx) {
   if (entry.kind === 'economia') return economyHtml(entry, ctx);
   if (entry.kind === 'idiomas') return alphabetHtml(entry, ctx);
-  if (['racas', 'reinos'].includes(entry.kind)) return oneTongueHtml(entry, ctx);
+  // Bênção e maldição não dão idioma.
+  if (['racas', 'reinos'].includes(entry.kind)) return mutationKind(entry.id, ctx.byId) ? '' : oneTongueHtml(entry, ctx);
   return PEOPLE.includes(entry.kind) ? personTongueHtml(entry, ctx) : '';
 }
 export function bindWorld(root, entry, ctx, done) {

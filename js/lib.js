@@ -63,7 +63,7 @@ export function rich(text) {
 // Quadros em volta do personagem: chave, rótulo, lado preferido e nome do segundo campo.
 export const SHEET_CARDS = [
   ['raca', 'Raça', 'L'], ['prof', 'Profissão', 'L'], ['classe', 'Classe', 'L'], ['afil', 'Afiliação', 'L', 'cargo', 'Cargo'], ['arma', 'Arma', 'L'], ['pet', 'Pet', 'L'],
-  ['raca2', 'Raça (híbrido)', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['armadura2', 'Armadura 2', 'R'], ['artefato', 'Artefato', 'R'], ['artefato2', 'Artefato 2', 'R'],
+  ['raca2', 'Raça (híbrido)', 'R'], ['bencao', 'Bênção', 'R'], ['maldicao', 'Maldição', 'R'], ['origem', 'Origem', 'R'], ['cla', 'Clã', 'R'], ['armadura', 'Armadura', 'R'], ['armadura2', 'Armadura 2', 'R'], ['artefato', 'Artefato', 'R'], ['artefato2', 'Artefato 2', 'R'],
 ];
 // Primeira estrofe: do começo até a primeira linha em branco ou o próximo título.
 export const excerpt = (text) => {
@@ -157,7 +157,7 @@ export function nameParts(entry, byId) {
 
 export function sheetCards(entry, byId) {
   const data = entry.sheet ?? {};
-  const links = { origem: originPlace(entry, byId), prof: data.prof_id, raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
+  const links = { bencao: data.bencao_id, maldicao: data.maldicao_id, origem: originPlace(entry, byId), prof: data.prof_id, raca: entry.race_id, raca2: data.raca2_id, cla: entry.clan_id, arma: data.arma_id, pet: data.pet_id, afil: data.afil_id,
     armadura: data.armadura_id, armadura2: data.armadura2_id, artefato: data.artefato_id, artefato2: data.artefato2_id };
   const get = (key) => String(data[key] ?? '').trim();
   const clanLabel = (link) => clanType(link) === 'familia' ? 'Família' : 'Clã';

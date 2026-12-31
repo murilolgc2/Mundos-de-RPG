@@ -179,7 +179,7 @@ export function raceAbilities(id, byId, abilities, seen = new Set()) {
 // Quantas formas alguém tem, contando a normal. O número posto na ficha vale mais que o da raça.
 export const MAX_FORMS = 10;
 export function raceForms(entry, byId) {
-  return Math.max(1, ...[entry.race_id, entry.sheet?.raca2_id].map((id) => {
+  return Math.max(1, ...racesOf(entry).map((id) => {
     const race = byId[id];
     const parent = race?.sheet?.origem_tipo === 'subdivisao' ? byId[race.sheet.origem_id] : null;
     const morph = [race, parent].find((r) => r?.sheet?.transforma === '1');
@@ -187,7 +187,7 @@ export function raceForms(entry, byId) {
   }));
 }
 // Só se transforma quem tem isso pela raça. Raça que o jogador não enxerga não dá para conferir.
-export const canUseForms = (entry, byId) => raceForms(entry, byId) > 1 || [entry.race_id, entry.sheet?.raca2_id].some((id) => id && !byId[id]?.sheet);
+export const canUseForms = (entry, byId) => raceForms(entry, byId) > 1 || racesOf(entry).some((id) => id && !byId[id]?.sheet);
 // Em quem se transforma, cada habilidade que não vem da raça dá mais uma forma. O número posto pelo mestre manda.
 export const formCount = (entry, byId, extra = 0) => canUseForms(entry, byId)
   ? Math.min(Number(entry.sheet?.num_formas) || raceForms(entry, byId) + extra, MAX_FORMS) : 1;
@@ -205,9 +205,10 @@ export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
 export const STATS = [['forca', 'Força'], ['velocidade', 'Velocidade'], ['inteligencia', 'Inteligência'], ['resistencia', 'Resistência'], ['magia', 'Magia']];
 export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano', 'Excepcional', 'Extraordinário', 'Heroico', 'Épico', 'Lendário'];
 export const MAX_LEVEL = LEVELS.length - 1;
-export const boosted = (now, plus) => (plus ? Math.min(MAX_LEVEL, (now ?? 0) + plus) : now);
+// Quem já passou de Lendário (por mutação) continua subindo; os demais param nele.
+export const boosted = (now, plus) => (plus ? (now > MAX_LEVEL ? now + plus : Math.min(MAX_LEVEL, (now ?? 0) + plus)) : now);
 export const bonusText = (bonus = {}) => STATS.filter(([k]) => bonus[k]).map(([k, label]) => `${label} +${bonus[k]}`).join(', ');
-export const levelText = (n) => (n === null ? '—' : `[${n}] ${LEVELS[n]}`);
+export const levelText = (n) => (n === null ? '—' : `[${n}] ${n > MAX_LEVEL ? `${LEVELS[MAX_LEVEL]}+` : LEVELS[n]}`);
 const filled = (v) => String(v ?? '') !== '';
 
 // O valor da raça ou, se ela não define, o da raça de onde veio.
@@ -226,10 +227,12 @@ function statValue(id, byId, stat, seen = new Set()) {
   seen.add(id);
   const { origem_tipo: kind, origem_id: origin } = race.sheet ?? {};
   const own = filled(race.sheet?.[`st_${stat}`]) ? Number(race.sheet[`st_${stat}`]) : null;
-  if (!origin || (kind !== 'evolucao' && kind !== 'subdivisao')) return own;
+  if (!origin || !['evolucao', 'subdivisao', 'inferior'].includes(kind)) return own;
   const base = statValue(origin, byId, stat, seen);
   if (kind === 'subdivisao') return base;
   const plus = race.sheet[`ev_${stat}`];
+  // A versão inferior tira do que a original tem.
+  if (kind === 'inferior') return base === null ? null : Math.max(0, base - Number(plus || 0));
   if (filled(plus)) return Math.min(MAX_LEVEL, (base ?? 0) + Number(plus));
   // Evolução preenchida antes desta regra: o valor antigo só vale se for maior que o da original.
   return own === null ? base : Math.max(own, base ?? 0);
@@ -241,11 +244,57 @@ export function hybridStat(a, b) {
   return a === b ? Math.min(MAX_LEVEL, a + a) : Math.floor((a + b) / 2);
 }
 
+// ---------- mutações: raças que são só bênção ou maldição ----------
+export const MUTATIONS = [['bencao', 'Bênção'], ['maldicao', 'Maldição']];
+export const MUTATION_SLOTS = MUTATIONS.map(([key]) => `${key}_id`);
+// Todas as raças de alguém: a principal, a do híbrido e as mutações.
+export const racesOf = (entry) => [entry.race_id, entry.sheet?.raca2_id, ...MUTATION_SLOTS.map((slot) => entry.sheet?.[slot])];
+// 'bencao', 'maldicao' ou null. A evolução de uma mutação continua sendo mutação.
+export function mutationKind(id, byId, seen = new Set()) {
+  const race = byId[id];
+  if (!race || seen.has(id)) return null;
+  seen.add(id);
+  const kind = race.sheet?.origem_tipo;
+  if (MUTATIONS.some(([key]) => key === kind)) return kind;
+  return kind === 'evolucao' ? mutationKind(race.sheet.origem_id, byId, seen) : null;
+}
+// O que a mutação dá a cada status: soma e multiplicador. Na evolução as somas se acumulam e vale o maior múltiplo.
+export function mutationBoost(id, byId, seen = new Set()) {
+  const race = byId[id];
+  if (!mutationKind(id, byId) || seen.has(id)) return {};
+  seen.add(id);
+  const below = race.sheet.origem_tipo === 'evolucao' ? mutationBoost(race.sheet.origem_id, byId, seen) : {};
+  return Object.fromEntries(STATS.map(([key]) => {
+    const own = String(race.sheet[`mut_${key}`] ?? '');
+    const before = below[key] ?? { add: 0, mul: 1 };
+    return [key, { add: before.add + (own.startsWith('+') ? Number(own.slice(1)) : 0), mul: Math.max(before.mul, own.startsWith('x') ? Number(own.slice(1)) : 1) }];
+  }));
+}
+export const boostText = (boost) => STATS.flatMap(([key, label]) => {
+  const { add = 0, mul = 1 } = boost[key] ?? {};
+  return add || mul > 1 ? [`${label} ${[mul > 1 ? `×${mul}` : '', add ? `+${add}` : ''].filter(Boolean).join(' ')}`] : [];
+}).join(', ');
+// Primeiro multiplica e depois soma. Sem mutação, o valor fica como veio.
+function mutate(base, key, boosts) {
+  const mul = boosts.reduce((m, b) => m * (b[key]?.mul ?? 1), 1);
+  const add = boosts.reduce((s, b) => s + (b[key]?.add ?? 0), 0);
+  return mul === 1 && !add ? base : (base ?? 0) * mul + add;
+}
+// As passivas negativas de uma maldição e das evoluções dela, da primeira à última.
+export function curses(id, byId, seen = new Set()) {
+  const race = byId[id];
+  if (!race || seen.has(id) || mutationKind(id, byId) !== 'maldicao') return [];
+  seen.add(id);
+  const before = race.sheet.origem_tipo === 'evolucao' ? curses(race.sheet.origem_id, byId, seen) : [];
+  return race.sheet.passiva_nome ? [...before, { name: race.sheet.passiva_nome, text: race.sheet.passiva_desc ?? '' }] : before;
+}
+
 // Para cada status, o base recebido da raça e o estágio atual.
 export function statsOf(entry, byId) {
+  const boosts = MUTATION_SLOTS.map((slot) => mutationBoost(entry.sheet?.[slot], byId));
   return Object.fromEntries(STATS.map(([key]) => {
     const [a, b] = [entry.race_id, entry.sheet?.raca2_id].map((id) => statValue(id, byId, key));
-    const base = hybridStat(a, b);
+    const base = mutate(hybridStat(a, b), key, boosts);
     const own = entry.sheet?.[`at_${key}`];
     return [key, { base, now: filled(own) ? Number(own) : base }];
   }));
@@ -263,7 +312,7 @@ export function formRange(entry, byId, abilities) {
 
 // Bônus que a raça dá transformada (no híbrido, o melhor das duas). Só raça que transforma.
 export function raceBonus(entry, byId) {
-  return Object.fromEntries(STATS.map(([key]) => [key, Math.max(0, ...[entry.race_id, entry.sheet?.raca2_id]
+  return Object.fromEntries(STATS.map(([key]) => [key, Math.max(0, ...racesOf(entry)
     .filter((id) => raceForms({ race_id: id }, byId) > 1).map((id) => Math.min(MAX_BONUS, raceValue(id, byId, `bn_${key}`) ?? 0)))]).filter(([, v]) => v));
 }
 // Numa forma, cada status ganha de +1 até +5, mesmo juntando raça e habilidades.

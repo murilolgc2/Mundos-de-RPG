@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, canUseForms, visibleForms, raceForms, MAX_FORMS, STATS, LEVELS, MAX_BONUS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, mayInherit } from './rules.js';
+import { MUTATIONS, MUTATION_SLOTS, racesOf, mutationKind, mutationBoost, boostText, curses, SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, canUseForms, visibleForms, raceForms, MAX_FORMS, STATS, LEVELS, MAX_BONUS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, mayInherit } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -86,7 +86,7 @@ export async function content(ctx) {
   const link = (e) => e.locked ? `<span class="locked" data-locked tabindex="0">${esc(e.name)}</span>` : `<a href="${href(e)}">${esc(e.name)}</a>`;
   const grouped = (list, empty) => list.length ? groupAbilities(list, entries).map((g) =>
     `<h3 class="origin">${g.label}${g.entry ? ` › ${link(g.entry)}` : ''}</h3>${abilityList(g.list, url, canEditAbility, targets, names)}`).join('') : `<p class="muted">${empty}</p>`;
-  const raceIds = person ? [entry.race_id, entry.sheet?.raca2_id].filter(Boolean) : [];
+  const raceIds = person ? racesOf(entry).filter(Boolean) : [];
   const fromRace = new Set(raceIds.flatMap((id) => raceAbilities(id, byId, abilities).map((a) => a.id)));
   const trades = new Set(person ? professionIds(entry, entries) : []);
   const automatic = (a) => a.entry_id === entry.id || fromRace.has(a.id) || trades.has(a.entry_id);
@@ -114,9 +114,12 @@ export async function content(ctx) {
   // De onde a raça veio e o que saiu dela.
   const lineage = (race) => {
     const origin = byId[race.sheet?.origem_id];
+    const also = (race.sheet?.tambem ?? []).map((id) => byId[id]).filter(Boolean);
     const from = !origin ? '' : race.sheet.origem_tipo === 'evolucao'
-      ? `<p><strong><em>Evolução de:</em></strong> ${link(origin)} (raça superior)</p>${race.sheet.como_evoluir ? `<p><strong><em>Como evoluir:</em></strong> ${esc(race.sheet.como_evoluir)}</p>` : ''}`
-      : `<p><strong><em>Subdivisão de:</em></strong> ${link(origin)}</p>`;
+      ? `<p><strong><em>Evolução de:</em></strong> ${link(origin)} (superior)</p>${also.length ? `<p><strong><em>Também evoluem para esta:</em></strong> ${also.map(link).join(', ')}</p>` : ''}${race.sheet.como_evoluir ? `<p><strong><em>Como evoluir:</em></strong> ${esc(race.sheet.como_evoluir)}</p>` : ''}`
+      : `<p><strong><em>${race.sheet.origem_tipo === 'inferior' ? 'Versão inferior de' : 'Sub-raça de'}:</em></strong> ${link(origin)}</p>`;
+    const onward = entries.filter((e) => e.kind === 'racas' && e.sheet?.tambem?.includes(race.id));
+    const reach = onward.length ? `<p><strong><em>Também pode evoluir para:</em></strong> ${onward.map(link).join(', ')}</p>` : '';
     const children = entries.filter((e) => e.kind === 'racas' && e.sheet?.origem_id === race.id);
     // O mestre decide, uma a uma, o que os jogadores enxergam. O banco não entrega a raça oculta a eles.
     const visibility = (c) => can.seesHidden ? `<span class="visibility"><span class="tag">${c.hidden ? 'Oculta dos jogadores' : 'Visível aos jogadores'}</span><button class="ghost" data-visibility="${c.id}">${c.hidden ? 'Mostrar' : 'Ocultar'}</button></span>` : '';
@@ -126,9 +129,14 @@ export async function content(ctx) {
     };
     const inherited = origin ? raceAbilities(race.id, byId, abilities).filter((a) => a.entry_id !== race.id) : [];
     const heritage = inherited.length ? `<h2>Herdadas de ${esc(origin.name)}</h2>${grouped(inherited, '')}` : '';
-    return `${from}${block('evolucao', 'Evoluções')}${block('subdivisao', 'Subdivisões')}${heritage}`;
+    return `${from}${reach}${block('evolucao', 'Evoluções')}${block('subdivisao', 'Sub-raças')}${block('inferior', 'Versão inferior')}${heritage}`;
   };
-  const raceButtons = (race) => `${can.create('racas') ? '<button class="ghost" data-derive="evolucao">+ Evolução</button><button class="ghost" data-derive="subdivisao">+ Subdivisão</button>' : ''}${byId[race.sheet?.origem_id] && can.edit(race) ? '<button class="ghost" data-inherit>Escolher herdadas</button>' : ''}`;
+  const derive = (race) => [['evolucao', '+ Evolução'],
+    ...(mutationKind(race.id, byId) ? [] : [['subdivisao', '+ Sub-raça']]),
+    // Só a raça principal tem versão inferior, e uma só.
+    ...(race.sheet?.origem_tipo || entries.some((e) => e.sheet?.origem_id === race.id && e.sheet.origem_tipo === 'inferior') ? [] : [['inferior', '+ Versão inferior']])]
+    .map(([type, text]) => `<button class="ghost" data-derive="${type}">${text}</button>`).join('');
+  const raceButtons = (race) => `${can.create('racas') ? derive(race) : ''}${byId[race.sheet?.origem_id] && can.edit(race) ? '<button class="ghost" data-inherit>Escolher herdadas</button>' : ''}`;
 
   const search = `<input type="search" class="search" data-search placeholder="Pesquisar em ${esc(label)}" aria-label="Pesquisar em ${esc(label)}" value="${esc(searches[section])}">`;
   const sources = entries.filter((e) => ORIGIN_KINDS.includes(e.kind) && can.edit(e));
@@ -182,12 +190,24 @@ export async function content(ctx) {
         const parent = race.sheet?.origem_tipo === 'subdivisao' && byId[race.sheet.origem_id];
         return `<p><strong><em>Raça:</em></strong> ${link(parent || race)}</p>${parent ? `<p class="subrace">${link(race)}${race.description ? `: ${esc(summary(excerpt(plain(race.description, targets))))}` : ''}</p>` : ''}`;
       }).join('');
-      const info = `${typed ? `<p><strong><em>${section === 'localizacao' ? 'Divisão' : section === 'reinos' ? 'Sistema' : 'Tipo'}:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}
+      const marks = person ? MUTATIONS.map(([key, text]) => byId[entry.sheet?.[`${key}_id`]] ? `<p><strong><em>${text}:</em></strong> ${link(byId[entry.sheet[`${key}_id`]])}</p>` : '').join('') : '';
+      const info = `${typed ? `<p><strong><em>${section === 'localizacao' ? 'Divisão' : section === 'reinos' ? 'Sistema' : 'Tipo'}:</em></strong> ${originLabel(section, entry)}</p>` : ''}${section === 'clas' ? `<p><strong><em>Sucessão:</em></strong> ${systemLabel(entry)}</p>${byId[entry.sheet?.raca_superior] ? `<p><strong><em>Raça superior:</em></strong> ${link(byId[entry.sheet.raca_superior])}</p>` : ''}${byId[entry.sheet?.linhagem_real] ? `<p><strong><em>Linhagem real:</em></strong> descendentes de ${link(byId[entry.sheet.linhagem_real])}</p>` : ''}` : ''}${section === 'npcs' ? `${races}${marks}
         ${clans.map((c) => `<p><strong><em>${clanType(c) === 'familia' ? 'Família' : 'Clã'}:</em></strong> ${link(c)}</p>`).join('')}
         ${groups.map((a) => `<p><strong><em>Afiliação:</em></strong> ${link(byId[a.id])}${a.cargo ? ` (${esc(a.cargo)})` : ''}</p>`).join('')}
         ${[...trades].map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Profissão:</em></strong> ${link(p)}</p>`).join('')}
-        ${petIds(entry).map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Pet:</em></strong> ${link(p)}</p>`).join('')}
-        ${elements(entry) ? `<p><strong><em>Elementos:</em></strong> ${elements(entry)}</p>` : ''}` : ''}`;
+        ${petIds(entry).map((id) => byId[id]).filter(Boolean).map((p) => `<p><strong><em>Pet:</em></strong> ${link(p)}</p>`).join('')}` : ''}`;
+      // Elementos em destaque: ícone grande e nome.
+      const seals = (ids, title, note = '') => {
+        const items = (ids ?? []).map((id) => byId[id] ? `<li><a href="${href(byId[id])}"><span class="pic">${thumb(url(byId[id].image_path), byId[id].name, byId[id].crop)}</span>${esc(byId[id].name)}</a></li>`
+          : names[id] ? `<li><span class="locked"><span class="pic">${thumb('', names[id])}</span>${esc(names[id])}</span></li>` : '').join('');
+        return items || note ? `<section class="seals"><h2>${title}</h2>${note}${items ? `<ul>${items}</ul>` : ''}</section>` : '';
+      };
+      const curseBox = () => {
+        const list = person ? curses(entry.sheet?.maldicao_id, byId) : section === 'racas' ? curses(entry.id, byId) : [];
+        return list.length ? `<section class="curse"><h2>Passiva negativa da maldição</h2>${list.map((c) => `<p><strong>${esc(c.name)}</strong>${c.text ? `: ${esc(c.text)}` : ''}</p>`).join('')}</section>` : '';
+      };
+      const rule = section === 'racas' && !mutationKind(entry.id, byId) ? elementRule({ race_id: entry.id }, byId) : null;
+      const highlights = `${person ? seals(entry.sheet?.elementos, 'Elementos') : rule ? seals(rule.options, 'Elementos da raça', `<p>${rule.max === null ? 'Sem limite de elementos iniciais.' : `Até ${rule.max} ${rule.max === 1 ? 'elemento inicial' : 'elementos iniciais'}.`}${rule.options ? '' : ' Qualquer elemento.'}</p>`) : ''}${curseBox()}`;
       const choose = editable && !NO_TRAITS.includes(section) && section !== 'profissoes' ? (power ? '<button data-choose-origin>Selecionar habilidades</button>' : '<button data-choose>Selecionar habilidade ou magia</button>') : '';
       const create = ORIGIN_KINDS.includes(section) ? `<button data-new-ability>+ Criar ${isPrimordial(entry) ? 'técnica primordial' : power?.one ?? 'habilidade'}</button>` : '';
       const buttons = editable ? `<div class="row">${choose}${create}</div>` : '';
@@ -206,7 +226,7 @@ export async function content(ctx) {
       const grade = section === 'magia' && entry.sheet?.grau ? `<p><strong><em>Grau de complexidade:</em></strong> ${esc(entry.sheet.grau)}</p>` : '';
       const family = !power ? '' : isPrimordial(entry) ? `${grade}<p class="muted">O que está aqui pode ser usado em todos os elementos.</p>` : `${grade}<p><strong><em>${entry.sheet?.origem_id ? `${power.sub} de` : power.top}</em></strong>${upper ? `: ${link(upper)}` : ''}</p>
         ${power.sub && (deep || !entry.sheet?.origem_id) ? `<div class="head"><h2>${power.subs}</h2>${can.create(section) ? `<button class="ghost" data-part>+ ${power.sub}</button>` : ''}</div>${parts.length ? `<ul>${parts.map((p) => `<li>${link(p)}</li>`).join('')}</ul>` : '<p class="muted">Nada ainda.</p>'}` : ''}`;
-      const belongs = section === 'racas' ? entries.filter((e) => e.race_id === entry.id || e.sheet?.raca2_id === entry.id)
+      const belongs = section === 'racas' ? entries.filter((e) => PEOPLE.includes(e.kind) && racesOf(e).includes(entry.id))
         : section === 'clas' ? entries.filter((e) => clanIds(e).includes(entry.id)) : [];
       const group = ['racas', 'clas'].includes(section) ? `<h2>Membros</h2>${belongs.length ? `<p>${belongs.map((m) => `${link(m)}${titles[m.id] ? ` (${titles[m.id]})` : ''}`).join(', ')}</p>` : '<p>Ninguém ainda.</p>'}` : '';
       const chapters = ['personagens', 'historias'].includes(section) ? storiesHtml({ entry, stories, calendar, targets, editable }) : '';
@@ -258,9 +278,9 @@ export async function content(ctx) {
       html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
-        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus })}
-          <article class="paper">${worldHtml(entry, worldCtx)}${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${elements(entry) ? `<h2>Elementos</h2><p>${elements(entry)}</p>` : ''}${offices}${chapters}${events}${traits}</article>`
-        : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${section === 'racas' ? raceInfo(entry, byId) : ''}
+        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus, band: highlights ? `<div class="paper">${highlights}</div>` : '' })}
+          <article class="paper">${worldHtml(entry, worldCtx)}${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${offices}${chapters}${events}${traits}</article>`
+        : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${highlights}${section === 'racas' ? raceInfo(entry, byId) : ''}
           <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${realm}${worldHtml(entry, worldCtx)}${offices}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
     }
   } else {
@@ -324,11 +344,12 @@ export async function content(ctx) {
       // Raça metamorfa pede uma segunda imagem já na criação.
       morphs: PEOPLE.includes(section) ? (raceId, second) => (can.seesHidden || !row || (row.sheet?.formas_liberadas ?? []).map(Number).includes(1)) && canTransform({ race_id: raceId, sheet: { ...row?.sheet, raca2_id: second ?? row?.sheet?.raca2_id } }, byId) : null,
       altImage: row && url(row.alt_image_path),
-      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(section === 'npcs' ? [['raca2_id', 'Segunda raça (híbrido)', 'racas']] : []), ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
+      selects: PEOPLE.includes(section) ? [['race_id', 'Raça', 'racas'], ...(section === 'npcs' ? [['raca2_id', 'Segunda raça (híbrido)', 'racas'], ['bencao_id', 'Bênção (mutação)', 'racas'], ['maldicao_id', 'Maldição (mutação)', 'racas']] : []), ...(row ? [] : [['clan_id', 'Clã ou família', 'clas']])]
         .map(([key, text, kind]) => {
           // Nos personagens a segunda raça fica na ficha; aqui ela só sai da lista da primeira.
-          const current = key === 'raca2_id' ? row?.sheet?.raca2_id : row?.[key];
-          const options = entries.filter((e) => e.kind === kind && !(key === 'race_id' && section !== 'npcs' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
+          const current = SHEET_KEYS.includes(key) ? row?.sheet?.[key] : row?.[key];
+          const mutation = MUTATION_SLOTS.includes(key) ? key.slice(0, -3) : null;
+          const options = entries.filter((e) => e.kind === kind && (kind !== 'racas' || mutationKind(e.id, byId) === mutation) && !(key === 'race_id' && section !== 'npcs' && e.id === row?.sheet?.raca2_id)).map((e) => [e.id, e.name]);
           // Uma raça oculta já escolhida continua na lista, para não se perder ao salvar.
           if (current && !options.some((o) => o[0] === current)) options.push([current, byId[current]?.name ?? 'Ficha oculta']);
           return [key, text, [['', 'Nenhum'], ...options]];
@@ -458,7 +479,7 @@ export async function content(ctx) {
     // Nova raça a partir desta: já começa com as mesmas regras de idade e sexo.
     click('[data-derive]', (el) => {
       const { idade_max, imortal, sexos, transforma, formas } = entry.sheet ?? {};
-      form(root, refresh, { table: 'entries', row: null, targets, title: el.dataset.derive === 'evolucao' ? `Evolução de ${entry.name}` : `Subdivisão de ${entry.name}`,
+      form(root, refresh, { table: 'entries', row: null, targets, title: `${{ evolucao: 'Evolução', subdivisao: 'Sub-raça', inferior: 'Versão inferior' }[el.dataset.derive]} de ${entry.name}`,
         defaults: { rpg_id: found.id, kind: 'racas', sheet: { idade_max, imortal, sexos, transforma, formas, origem_id: entry.id, origem_tipo: el.dataset.derive } },
         owner: can.seesHidden, askVisible: can.seesHidden, selects: [], races: entries.filter((e) => e.kind === 'racas'), done: (id) => { location.hash = `${base}/${id}`; } });
     });
@@ -511,9 +532,12 @@ export async function content(ctx) {
 const SEX_GROUPS = [['m,f', 'Dioica (Masculino e Feminino)'], ['h', 'Hermafrodita'], ['a', 'Assexual']];
 // O que a raça define para personagens e NPCs.
 function raceInfo(race, byId) {
-  const rule = elementRule({ race_id: race.id }, byId);
-  const allowed = rule?.options?.map((id) => byId[id]?.name).filter(Boolean).map(esc).join(', ');
-  const picks = rule ? `<p><strong><em>Elementos iniciais:</em></strong> ${rule.max ?? 'sem limite'}${allowed ? ` (entre ${allowed})` : ''}</p>` : '';
+  // Bênção e maldição não são um povo: mostram só o que acrescentam.
+  const mutation = mutationKind(race.id, byId);
+  if (mutation) {
+    const gain = boostText(mutationBoost(race.id, byId));
+    return `<p><span class="tag mutation ${mutation}">Mutação: ${mutation === 'bencao' ? 'bênção' : 'maldição'}</span></p><p><strong><em>Status que acrescenta:</em></strong> ${gain || 'nenhum'}</p>`;
+  }
   const data = race.sheet ?? {};
   const age = data.imortal === '1' ? 'imortal por idade ∞' : data.idade_max ? `até ${esc(data.idade_max)} anos` : 'sem limite definido';
   const sexes = SEX_GROUPS.filter(([v]) => v.split(',').some((s) => (data.sexos ?? []).includes(s))).map((g) => g[1]).join(', ');
@@ -523,19 +547,62 @@ function raceInfo(race, byId) {
   const status = Object.values(stats).some((v) => v !== null) ? `<table class="status"><thead><tr><th>Status</th><th>Base</th></tr></thead><tbody>${
     STATS.map(([key, label]) => `<tr><th>${label}</th><td>${levelText(stats[key])}</td></tr>`).join('')}</tbody></table>` : '';
   const plus = bonusText(raceBonus({ race_id: race.id }, byId));
-  return `${plus ? `<p><strong><em>Bônus transformado:</em></strong> ${plus}</p>` : ''}${height ? `<p><strong><em>Altura:</em></strong> ${height}</p>` : ''}${morphed ? `<p><strong><em>Altura transformada:</em></strong> ${morphed}</p>` : ''}${status}<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>${data.transforma === '1' ? `<p><strong><em>Formas:</em></strong> ${Number(data.formas) || 2}</p>` : ''}${picks}`;
+  return `${plus ? `<p><strong><em>Bônus transformado:</em></strong> ${plus}</p>` : ''}${height ? `<p><strong><em>Altura:</em></strong> ${height}</p>` : ''}${morphed ? `<p><strong><em>Altura transformada:</em></strong> ${morphed}</p>` : ''}${status}<p><strong><em>Idade:</em></strong> ${age}</p><p><strong><em>Sexos:</em></strong> ${sexes || 'todos'}</p>${data.transforma === '1' ? `<p><strong><em>Formas:</em></strong> ${Number(data.formas) || 2}</p>` : ''}`;
 }
 // Uma raça não pode vir dela mesma nem de quem veio dela.
 const descends = (race, id, byId, seen = new Set()) => !!race && !seen.has(race.id) && seen.add(race.id)
   && (race.id === id || descends(byId[race.sheet?.origem_id], id, byId, seen));
+const RACE_KINDS = [['', 'Raça principal'], ['evolucao', 'Evolução (superior)'], ['subdivisao', 'Sub-raça'], ['inferior', 'Versão inferior'], ['bencao', 'Bênção (mutação)'], ['maldicao', 'Maldição (mutação)']];
 const originFields = (data, races, selfId) => {
   const byId = Object.fromEntries(races.map((r) => [r.id, r]));
   const list = races.filter((r) => !selfId || !descends(r, selfId, byId));
+  const subraces = list.filter((r) => r.sheet?.origem_tipo === 'subdivisao' && r.id !== selfId);
   return `<fieldset><legend>Origem da raça</legend>
-    <label>Esta raça é<select name="origem_tipo">${[['', 'Raça principal'], ['evolucao', 'Evolução de outra (superior)'], ['subdivisao', 'Subdivisão de outra']].map(([v, t]) => `<option value="${v}" ${v === (data.origem_tipo ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <label>De qual raça<select name="origem_id"><option value="">Nenhuma</option>${list.map((r) => `<option value="${r.id}" ${r.id === data.origem_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
-    <label>Como evoluir (só para evolução)<textarea name="como_evoluir" rows="3" maxlength="1000">${esc(data.como_evoluir)}</textarea></label></fieldset>`;
+    <label>Esta raça é<select name="origem_tipo">${RACE_KINDS.map(([v, t]) => `<option value="${v}" ${v === (data.origem_tipo ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label data-from>De qual raça<select name="origem_id"><option value="">Nenhuma</option>${list.map((r) => `<option value="${r.id}" data-main="${r.sheet?.origem_tipo ? '' : '1'}" data-mutation="${mutationKind(r.id, byId) ?? ''}" ${r.id === data.origem_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <fieldset data-also hidden><legend>Sub-raças que também podem evoluir para esta</legend>${subraces.map((r) => `<label class="check" data-parent="${r.sheet.origem_id}"><input type="checkbox" name="tambem" value="${r.id}" ${(data.tambem ?? []).includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('')}</fieldset>
+    <label data-how>Como evoluir<textarea name="como_evoluir" rows="3" maxlength="1000">${esc(data.como_evoluir)}</textarea></label></fieldset>
+  <fieldset data-mutation-stats hidden><legend>Status que a mutação dá</legend>${STATS.map(([key, label]) => `<label>${label}<select name="mut_${key}">${MUTATION_VALUES.map(([v, t]) => `<option value="${v}" ${v === (data[`mut_${key}`] ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</fieldset>
+  <fieldset data-passive hidden><legend>Passiva negativa da maldição</legend><p class="muted" data-passive-note></p>
+    <label>Nome<input name="passiva_nome" maxlength="80" value="${esc(data.passiva_nome)}"></label>
+    <label>O que causa<textarea name="passiva_desc" rows="3" maxlength="1000">${esc(data.passiva_desc)}</textarea></label></fieldset>`;
 };
+const MUTATION_VALUES = [['', 'Nada'], ...LEVELS.slice(1).map((_, i) => [`+${i + 1}`, `+${i + 1}`]), ...[2, 3, 4, 5].map((n) => [`x${n}`, `×${n} (multiplica)`])];
+// Cada tipo de raça mostra só os campos que valem para ela.
+function bindRaceKind(el) {
+  const pick = () => {
+    const kind = el.elements.origem_tipo.value;
+    const own = kind === 'bencao' || kind === 'maldicao';
+    for (const o of el.elements.origem_id.options) {
+      if (!o.value) continue;
+      o.hidden = o.disabled = (kind === 'subdivisao' && !!o.dataset.mutation) || (kind === 'inferior' && !o.dataset.main);
+    }
+    if (el.elements.origem_id.selectedOptions[0]?.disabled) el.elements.origem_id.value = '';
+    const from = el.elements.origem_id.selectedOptions[0];
+    const inherited = kind === 'evolucao' ? from?.dataset.mutation ?? '' : '';
+    const mutation = own ? kind : inherited;
+    el.querySelector('[data-from]').hidden = !kind || own;
+    el.querySelector('[data-how]').hidden = kind !== 'evolucao';
+    let subraces = 0;
+    el.querySelectorAll('[data-parent]').forEach((label) => {
+      const fits = label.dataset.parent === el.elements.origem_id.value;
+      label.hidden = !fits;
+      if (fits) subraces++;
+    });
+    el.querySelector('[data-also]').hidden = kind !== 'evolucao' || !subraces;
+    el.querySelector('[data-mutation-stats]').hidden = !mutation;
+    el.querySelector('[data-passive]').hidden = mutation !== 'maldicao';
+    el.querySelector('[data-passive-note]').textContent = own ? 'Obrigatória.' : 'Opcional: soma às passivas da maldição original.';
+    el.querySelector('[data-status-own]').hidden = !!kind;
+    el.querySelector('[data-status-plus]').hidden = !!mutation || !['evolucao', 'inferior'].includes(kind);
+    el.querySelector('[data-status-plus] legend').textContent = kind === 'inferior' ? 'Status que a versão inferior tira da original' : 'Status que a evolução soma à original';
+    el.querySelectorAll('[data-status-plus] option[value]').forEach((o) => { if (o.value) o.textContent = `${kind === 'inferior' ? '−' : '+'}${o.value}`; });
+    el.querySelector('[data-status-same]').hidden = kind !== 'subdivisao';
+  };
+  el.elements.origem_tipo.addEventListener('change', pick);
+  el.elements.origem_id.addEventListener('change', pick);
+  pick();
+}
 const raceFields = (data = {}, races = [], selfId, elements = []) => `${originFields(data, races, selfId)}<fieldset><legend>Regras da raça</legend>
   <label>Idade máxima (em anos)<input name="idade_max" type="number" min="1" step="1" value="${esc(data.idade_max)}"></label>
   <label class="check"><input type="checkbox" name="transforma" ${data.transforma === '1' ? 'checked' : ''}> Metamorfa ou transformadora (tem outras formas)</label>
@@ -668,7 +735,7 @@ const editMenu = (groups) => {
 document.addEventListener('click', (e) => {
   for (const menu of document.querySelectorAll('.edit-menu[open]')) if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false;
 });
-const SHEET_KEYS = ['raca2_id', 'local_tipo', 'sistema'];
+const SHEET_KEYS = ['raca2_id', 'bencao_id', 'maldicao_id', 'local_tipo', 'sistema'];
 // Janela única para criar e editar fichas e habilidades.
 function form(root, refresh, { table, row, title, defaults, owner, selects, deletable, image, askVisible, done, clanOf, races, places, events, powers, morphs, altImage, links, arrange, check, saved, calendar, targets, elements, people, heirs, families }) {
   const dialog = document.createElement('dialog');
@@ -711,18 +778,7 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);
   arrange?.(el);
-  // Cada tipo de raça mostra os campos de status que valem para ela.
-  const raceKind = el.querySelector('[name=origem_tipo]');
-  if (raceKind && el.querySelector('[data-status-own]')) {
-    const pick = () => {
-      const kind = raceKind.value;
-      el.querySelector('[data-status-own]').hidden = !!kind;
-      el.querySelector('[data-status-plus]').hidden = kind !== 'evolucao';
-      el.querySelector('[data-status-same]').hidden = kind !== 'subdivisao';
-    };
-    raceKind.addEventListener('change', pick);
-    pick();
-  }
+  if (el.querySelector('[data-status-own]')) bindRaceKind(el);
   const morphRules = el.querySelector('[data-morph-rules]');
   if (morphRules) {
     const sync = () => { morphRules.hidden = !el.elements.transforma.checked; };
@@ -772,13 +828,21 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     values.crop = crop();
     if (table === 'entries' && defaults.kind === 'racas') {
       const kind = el.elements.origem_tipo.value;
-      const from = el.elements.origem_id.value;
-      if (kind && !from) return toast('Escolha de qual raça esta vem.');
+      const own = kind === 'bencao' || kind === 'maldicao';
+      const from = own ? '' : el.elements.origem_id.value;
+      if (kind && !own && !from) return toast('Escolha de qual raça esta vem.');
+      const passive = el.elements.passiva_nome.value.trim();
+      const effect = el.elements.passiva_desc.value.trim();
+      if (kind === 'maldicao' && (!passive || !effect)) return toast('Toda maldição precisa de uma passiva negativa: preencha o nome e o que ela causa.');
       for (const [low, high] of [['altura_min', 'altura_max'], ['forma_altura_min', 'forma_altura_max']]) {
         const bad = backwards(el, low, high);
         if (bad) return toast(bad);
       }
-      values.sheet = { ...(row?.sheet ?? defaults.sheet), origem_tipo: kind, origem_id: kind ? from : '', como_evoluir: kind === 'evolucao' ? el.elements.como_evoluir.value.trim() : '',
+      values.sheet = { ...(row?.sheet ?? defaults.sheet), origem_tipo: kind, origem_id: kind ? from : '',
+        tambem: kind === 'evolucao' ? [...el.querySelectorAll('[data-parent]:not([hidden]) [name=tambem]:checked')].map((c) => c.value) : [],
+        passiva_nome: el.querySelector('[data-passive]').hidden ? '' : passive, passiva_desc: el.querySelector('[data-passive]').hidden ? '' : effect,
+        ...Object.fromEntries(STATS.map(([k]) => [`mut_${k}`, el.querySelector('[data-mutation-stats]').hidden ? '' : el.elements[`mut_${k}`].value])),
+        como_evoluir: kind === 'evolucao' ? el.elements.como_evoluir.value.trim() : '',
         transforma: el.elements.transforma.checked ? '1' : '', formas: el.elements.formas.value, idade_max: el.elements.idade_max.value, imortal: el.elements.imortal.checked ? '1' : '',
         sexos: [...el.querySelectorAll('[name=sexos]:checked')].flatMap((c) => c.value.split(',')),
         elementos_max: el.elements.elementos_max.value,
@@ -812,6 +876,13 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
     if (table === 'entries' && el.elements.grau) values.sheet = { ...(values.sheet ?? row?.sheet ?? defaults.sheet), grau: el.elements.grau.value };
     if (table === 'entries' && el.elements.titulo) values.sheet = { ...(values.sheet ?? row?.sheet ?? {}), titulo: el.elements.titulo.value.trim() };
     // A segunda raça não é coluna: vai para dentro da ficha.
+    for (const slot of MUTATION_SLOTS) {
+      if (!(slot in values)) continue;
+      values.sheet = { ...(values.sheet ?? row?.sheet ?? {}) };
+      if (values[slot]) values.sheet[slot] = values[slot];
+      else delete values.sheet[slot];
+      delete values[slot];
+    }
     if ('raca2_id' in values) {
       const { raca2_id: second, ...columns } = values;
       if (second && second === columns.race_id) return toast('Escolha uma segunda raça diferente da primeira.');

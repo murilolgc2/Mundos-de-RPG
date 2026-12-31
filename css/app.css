@@ -301,3 +301,17 @@ form.with-side>.actions [data-save]{order:-1}
 .tongue .accented.below::after{top:auto;bottom:-.3em}
 .tongue svg.g{display:inline-block;margin-right:.08em;vertical-align:-.3em;fill:currentColor;overflow:visible}
 .cut-signs canvas{color:#000}
+/* elementos em destaque */
+.seals{display:flow-root;margin:.75rem 0;text-align:center}.seals h2{margin:.2rem 0 .5rem}.seals p{margin:0 0 .5rem}
+.seals ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem}
+.seals li>*{display:flex;flex-direction:column;align-items:center;gap:.3rem;width:6.5rem;text-decoration:none;font:700 1.05rem Alegreya,Georgia,serif;overflow-wrap:anywhere}
+.seals .pic{width:4.8rem;height:4.8rem;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:3px solid var(--brass);background:var(--night);box-shadow:0 0 0 3px color-mix(in srgb,var(--brass) 30%,transparent)}
+.seals .pic img{width:100%;height:100%;object-fit:cover}.seals .pic .initial{font-size:2.2rem}
+.curse{border:2px solid #8a1f1f;border-radius:8px;padding:.5rem .9rem;margin:.75rem 0;background:color-mix(in srgb,#8a1f1f 8%,transparent)}.paper .curse h2{color:#8a1f1f;margin:.1rem 0 .4rem;border:0;font-size:1.15rem}
+.tag.mutation.bencao{border-color:#8a6a1f;background:#f6e7b0}.tag.mutation.maldicao{border-color:#8a1f1f;background:#f1cccc}
+/* árvore das raças: um bloco por tipo */
+.lineage .branch{--b:#8a6a1f;margin:.6rem 0 0 1rem;border-left:5px solid var(--b);border-radius:6px;background:color-mix(in srgb,var(--b) 10%,transparent);padding:.35rem .6rem .5rem}
+.lineage .branch>p{margin:0;font:800 1.05rem Alegreya,Georgia,serif;color:var(--b)}
+.lineage .branch>ul{margin:0;padding:0;border:0}.lineage .branch .leaf{border-color:var(--b)}
+.lineage .b-subdivisao{--b:#1d6b5c}.lineage .b-inferior{--b:#5f5a66}.lineage .b-criacao{--b:#3b4f8f}
+.lineage .also{margin:.25rem 0 0 .5rem;font-style:italic;font-size:.95rem}

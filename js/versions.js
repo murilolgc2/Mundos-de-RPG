@@ -1,5 +1,15 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.49.0', date: '2026-12-31', title: 'Mutações, evoluções e elementos em destaque', changes: [
+    'Elementos aparecem em destaque, com ícone grande, nas fichas e nas raças.',
+    'A árvore das raças separa evoluções, sub-raças e versão inferior em blocos.',
+    'Uma evolução também pode valer para sub-raças que você marcar.',
+    'A raça principal pode ter uma versão inferior, que tira status da original.',
+    'Raças podem ser uma bênção ou maldição (mutação), com status somados ou multiplicados sobre a raça, até em híbridos. Escolha nos dados da ficha.',
+    'Maldição exige uma passiva negativa. Bênção e maldição podem ter evoluções.',
+    'Status acima de 10 aparecem como Lendário+.',
+    'O texto de como evoluir só aparece ao editar uma evolução.',
+  ] },
   { version: '0.48.0', date: '2026-12-31', title: 'Duas ou três moedas', changes: [
     'Cada sistema econômico pode ter 2 ou 3 moedas. Escolha em Definir moedas.',
   ] },

@@ -2,7 +2,7 @@ import { db } from './supabase.js';
 import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { clanIds } from './lib.js';
-import { SEXES, raceRules, ageText, leaderProblem, STATS, LEVELS, levelText, boosted, statsOf, heightRange, heightProblem, heightText, rangeText } from './rules.js';
+import { SEXES, raceRules, ageText, leaderProblem, STATS, LEVELS, levelText, boosted, statsOf, heightRange, heightProblem, heightText, rangeText, MUTATION_SLOTS } from './rules.js';
 
 const STATES = { vivo: 'Vivo', morto: 'Morto', desconhecido: 'Desconhecido' };
 const sexLabel = (v) => SEXES.find((s) => s[0] === v)?.[1];
@@ -65,7 +65,8 @@ export function bindVitals(form, entry, byId) {
     form.elements.sexo.innerHTML = options([['', 'Não informado'], ...SEXES.filter((s) => sexes.includes(s[0]))], chosen);
     form.querySelector('[data-age-hint]').textContent = immortal ? 'Raça imortal por idade: sem limite.' : max ? `Máximo da raça: ${max} anos.` : 'A raça não tem idade máxima definida.';
   };
-  const chosenRaces = () => ({ race_id: form.elements.race_id?.value ?? entry.race_id, sheet: { raca2_id: form.elements.raca2_id?.value ?? entry.sheet?.raca2_id } });
+  const chosenRaces = () => ({ race_id: form.elements.race_id?.value ?? entry.race_id,
+    sheet: Object.fromEntries(['raca2_id', ...MUTATION_SLOTS].map((k) => [k, form.elements[k]?.value ?? entry.sheet?.[k]])) });
   const paintStats = () => {
     const range = rangeText(heightRange(chosenRaces(), byId));
     form.querySelector('[data-height-hint]').textContent = range ? `A raça permite: ${range}.` : 'A raça não limita a altura.';
@@ -74,7 +75,7 @@ export function bindVitals(form, entry, byId) {
   };
   form.addEventListener('change', (e) => {
     if (e.target.name === 'sexo') chosen = e.target.value;
-    if (['race_id', 'raca2_id'].includes(e.target.name)) { paint(); paintStats(); }
+    if (['race_id', 'raca2_id', ...MUTATION_SLOTS].includes(e.target.name)) { paint(); paintStats(); }
   });
   form.noValidate = true;
   paint();

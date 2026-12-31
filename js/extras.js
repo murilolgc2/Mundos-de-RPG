@@ -228,6 +228,7 @@ export function editAccess(root, entry, members, access, done) {
 }
 
 // Árvore de uma raça ou criatura: quem criou, de onde veio e o que saiu dela.
+const RACE_BRANCHES = [['evolucao', 'Evoluções'], ['subdivisao', 'Sub-raças'], ['inferior', 'Versão inferior']];
 export function raceTree(page, entries, rows, url, href) {
   const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
   const made = creationEdges(rows).filter((e) => byId[e.parent] && byId[e.child]);
@@ -239,10 +240,13 @@ export function raceTree(page, entries, rows, url, href) {
   const branch = (e, tag) => {
     if (seen.has(e.id)) return '';
     seen.add(e.id);
-    const derived = entries.filter((c) => c.sheet?.origem_id === e.id && c.kind === 'racas').map((c) => branch(c, c.sheet.origem_tipo === 'evolucao' ? 'Evolução' : 'Subdivisão'));
-    const creations = made.filter((m) => m.parent === e.id).map((m) => branch(byId[m.child], 'Criação'));
-    const below = [...derived, ...creations].join('');
-    return `<li>${node(e, tag)}${below ? `<ul>${below}</ul>` : ''}</li>`;
+    // Cada tipo fica no seu próprio bloco, com título e cor.
+    const block = (type, title, items) => items ? `<div class="branch b-${type}"><p>${title}</p><ul>${items}</ul></div>` : '';
+    const derived = RACE_BRANCHES.map(([type, title]) => block(type, title, entries.filter((c) => c.sheet?.origem_id === e.id && c.kind === 'racas' && c.sheet.origem_tipo === type).map((c) => branch(c, '')).join(''))).join('');
+    const creations = block('criacao', 'Criações', made.filter((m) => m.parent === e.id).map((m) => branch(byId[m.child], '')).join(''));
+    const onward = entries.filter((c) => c.sheet?.tambem?.includes(e.id));
+    const also = onward.length ? `<p class="also">Também pode evoluir para ${onward.map((c) => `<a href="${href(c)}">${esc(c.name)}</a>`).join(', ')}</p>` : '';
+    return `<li>${node(e, tag)}${also}${derived}${creations}</li>`;
   };
   const creators = made.filter((m) => m.child === root.id).map((m) => byId[m.parent]);
   const trunk = branch(root, '');
