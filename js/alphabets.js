@@ -1,17 +1,17 @@
 // Idiomas: alfabetos, a marcação =Idioma: frase= e quem conhece o quê. Sem tela aqui.
 export const COMUM = 'Comum';
 
-// Alfabetos que são texto de verdade: não precisam de imagem.
-const spread = (letters, glyphs) => Object.fromEntries([...letters].map((c, i) => [c, [...glyphs][i]]));
-export const UNICODE = {
-  nordico: { label: 'Rúnico (Futhark)', map: { ...spread('abcdefghijklmnopqrstuvwxyz', 'ᚨᛒᚲᛞᛖᚠᚷᚺᛁᛃᚴᛚᛗᚾᛟᛈᛩᚱᛊᛏᚢᚡᚹᛪᚤᛉ') } },
-  hanzi: { label: 'Ideogramas (estilo chinês)', map: spread('abcdefghijklmnopqrstuvwxyz', '月官匹刀三下巨升工丁水心冊內口戶己尺弓七臼人山父了乙') },
-  kanji: { label: 'Números japoneses', numbers: true, map: spread('0123456789', '〇一二三四五六七八九') },
-};
+// Runas de texto: aparecem quando um idioma não tem desenho para a letra.
+export const RUNES = Object.fromEntries([...'abcdefghijklmnopqrstuvwxyz'].map((c, i) => [c, [...'ᚨᛒᚲᛞᛖᚠᚷᚺᛁᛃᚴᛚᛗᚾᛟᛈᛩᚱᛊᛏᚢᚡᚹᛪᚤᛉ'][i]]));
+export const DIGITS = '0123456789';
+export const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
-// Alfabetos de imagem: o mestre envia a imagem do modelo e o site recorta as letras.
-// Cada letra é "letra:x,y,largura,altura" dentro da imagem de tamanho size.
+// Imagens que o site já conhece: reconhecidas sozinhas, com cada sinal no lugar certo.
+// Cada sinal é "letra:x,y,largura,altura" dentro da imagem de tamanho size; mark é o claro e escuro em 64 blocos.
 export const IMAGE_TEMPLATES = {
+  chines: { size: [320, 428], dark: false, mark: 'ccefc2d6e1cff4dbe0f4d0e4e3dff7e1ecfbe3efece2f9ecd2ebdbdbd7c6eee3d6f3cbe1e7cef8d2dff0e2ebeedefae5e2f3eceef0e7fbf0def6fefefefefefe', boxes: 'a:13,5,30,42 b:75,3,40,44 c:141,8,35,34 d:203,9,38,33 e:266,9,43,33 f:10,80,41,38 g:80,80,32,36 h:137,76,44,42 i:201,83,44,28 j:269,81,39,35 k:11,149,43,41 l:73,158,42,26 m:137,151,44,39 n:208,149,33,41 o:271,156,34,27 p:11,220,37,43 q:79,223,34,37 r:137,223,44,37 s:210,221,27,42 t:267,223,40,36 u:13,295,38,38 v:72,296,47,34 w:141,296,37,35 x:205,296,41,36 y:273,295,30,39 z:14,368,34,35' },
+  futhark: { size: [432, 598], dark: false, mark: 'e8d2cbd3c5c4d3e6d6c7c7c1bfcbc8d2e2d5d7d4d4dbdee4dbd1d0cac4c6c6d8e2d8dfdad6d7dae3d5d3d2cfdad1dee8eaead3e7d9cfe9ebebedd6e4dcdcecef', boxes: 'a:38,104,28,69 b:85,104,31,69 d:134,104,47,69 e:197,104,39,69 f:255,104,30,69 g:299,104,45,69 h:349,104,56,69 i:40,228,5,72 j:76,228,48,72 k:145,228,38,72 l:208,228,18,72 m:247,228,45,72 n:313,228,32,72 o:361,228,43,72 p:37,347,34,77 r:95,347,32,77 s:145,347,31,77 t:191,347,40,77 u:252,347,34,77 v:308,347,30,77 w:308,347,30,77 y:76,228,48,72 z:359,347,39,77' },
+  kanji: { size: [736, 1308], dark: false, mark: 'dee0dbd4cacdd6dad3dad6d5d4c7c5d0d1d7d1cfd1bdbfcdcbd3cfc8cfb9bdc9cadad4cbd0b8bcd9c3d2d1c8ceb0babdd2d5d8ccd9a39dacd7c4e4e4e4bdd1d8', boxes: '1:92,84,42,33 2:92,155,42,33 3:91,236,42,33 4:98,311,42,33 5:96,387,42,33 6:95,459,42,33 7:95,536,42,33 8:101,599,42,33 9:100,675,42,33' },
   daedrico: { size: [724, 725], dark: true, mark: '4f5965665f6a5e4c36403c4546423f392845404e4d44532c24211f272322231a2d3d403b2f3f2a28151d21201a1f231b1125393b452e15111012191c1c171010', boxes: 'a:69,22,48,90 b:158,22,54,90 c:244,22,54,90 d:331,22,46,90 e:422,22,49,90 f:507,22,59,90 g:600,22,43,90 h:69,194,53,94 i:166,194,37,94 j:240,194,53,94 k:332,194,50,94 l:418,194,52,94 m:507,194,55,94 n:604,194,42,94 o:66,359,55,110 p:157,359,54,110 q:247,359,49,110 r:335,359,52,110 s:423,359,47,110 t:510,359,51,110 u:596,359,53,110 v:160,547,47,97 w:243,547,60,97 x:325,547,61,97 y:422,547,46,97 z:522,547,29,97' },
   elfico: { size: [717, 1115], dark: false, mark: 'faf9f1e9e5f7f8f9f7f7f5f2eff5f5f7f2f2f5f5f7f7f6f9f9f5f9fafbf8fafcfbf8f8faf7f8f9f9f7f3f6f9f8fbfafaf5f7f6f8f6f7fffffbf6fbfbf9faf6fd', boxes: '0:23,904,21,45 1:70,904,27,45 2:130,904,28,45 3:192,904,21,45 4:245,904,36,45 5:305,904,18,45 6:351,904,26,45 7:404,904,19,45 8:445,904,16,45 9:485,904,17,45 a:14,492,28,44 b:174,492,18,44 c:250,492,16,44 d:308,492,28,44 e:384,492,16,44 f:456,492,15,44 g:516,492,30,44 h:590,492,26,44 i:663,492,18,44 j:14,595,33,45 k:89,595,32,45 l:179,595,13,45 m:250,595,34,45 n:347,595,31,45 o:420,595,18,45 p:484,595,22,45 q:558,595,26,45 r:12,698,29,45 s:93,698,21,45 t:241,698,33,45 u:327,698,29,45 v:488,698,19,45 w:555,698,32,45 x:643,698,19,45 y:24,802,29,44 z:97,802,31,44' },
   sigilos: { size: [718, 1303], dark: true, mark: '2218151b0f120f0c2623212c1b2b1b1027291f301f2c1d1128281e281c25130e271e1c221729160d1c191a2119311a0d201b1a1c132c180a231711140e14231d', boxes: 'a:41,52,41,129 b:45,215,53,82 c:44,296,63,84 d:39,436,77,98 e:41,568,77,102 f:34,716,59,94 g:39,887,45,72 h:45,1016,49,74 i:39,1150,46,103 j:253,71,47,77 k:255,193,64,106 l:258,324,53,82 m:257,447,58,66 n:255,574,51,86 o:241,720,99,111 p:242,893,51,74 q:489,1035,63,99 r:252,1001,36,87 s:262,1147,24,95 t:487,84,61,52 u:483,197,59,94 v:467,312,78,114 w:474,418,41,94 x:465,546,58,111 y:466,715,76,108 z:478,870,58,126' },
@@ -21,18 +21,25 @@ export const IMAGE_TEMPLATES = {
   runas: { size: [735, 490], dark: false, mark: 'f5f7f8f9f9fbf7f5f8fbfdeeeef4eaf1f5f1eaeae7d4e0f2f2ebccd0e2e3dff4f4d9c4e2d2dbcefef7ccb6ddcecbcdfce6deeefefdf9feffd6e4f6fbfbffffff', boxes: '0:609,276,39,71 1:70,276,27,71 2:124,276,27,71 3:178,276,27,71 4:232,276,41,71 5:300,276,37,71 6:364,276,37,71 7:428,276,37,71 8:491,276,37,71 9:554,276,29,71' },
   tengwar: { size: [412, 412], dark: false, mark: 'f2f4f4edf1f2f6f8e6dddee4e1e1e5e8fcfcfdf6fbfdfcfcffe7f0eceee7eeffffeef5efedeff2fff0eff4ecececf1f2f9f0e3e4e1e6eef2fff0ecedebf1fbff', boxes: 'a:10,17,21,72 b:41,17,15,72 c:66,17,9,72 d:86,17,20,72 e:109,17,15,72 f:124,17,25,72 g:159,17,12,72 h:181,17,21,72 i:204,17,5,72 j:218,17,11,72 k:239,17,17,72 l:261,17,20,72 m:288,17,28,72 n:322,17,20,72 o:353,17,12,72 p:372,17,21,72 q:70,149,15,54 r:91,149,20,54 s:121,149,23,54 t:153,149,25,54 u:189,149,13,54 v:212,149,18,54 w:239,149,23,54 x:270,149,19,54 y:299,149,14,54 z:320,149,14,54' },
 };
-const IMAGE_LABELS = { daedrico: 'Daédrico (Skyrim)', elfico: 'Élfico cursivo', sigilos: 'Sigilos (arte de Justyna Bardoga)', tengwar: 'Élfico Tengwar', demonio: 'Demônio (fonte de J. Pingo Lindstrom)', demonico: 'Demoníaco', draconico: 'Números dracônicos', runas: 'Números rúnicos' };
-for (const [key, t] of Object.entries(IMAGE_TEMPLATES)) {
-  t.label = IMAGE_LABELS[key];
+for (const t of Object.values(IMAGE_TEMPLATES)) {
   t.letters = Object.fromEntries(t.boxes.split(' ').map((p) => { const [c, box] = p.split(':'); return [c, box.split(',').map(Number)]; }));
-  t.numbers = Object.keys(t.letters).every((c) => /\d/.test(c));
 }
-export const templateOf = (key) => UNICODE[key] ?? IMAGE_TEMPLATES[key] ?? null;
-export const templateOptions = (numbers) => [...Object.entries(UNICODE), ...Object.entries(IMAGE_TEMPLATES)].filter(([, t]) => !!t.numbers === numbers).map(([k, t]) => [k, t.label]);
+// Qual imagem conhecida é esta, pelo formato e pelos 64 blocos. Nenhuma parecida: null.
+export function identify(width, height, blocks) {
+  let best = null;
+  let near = 7;
+  for (const [key, t] of Object.entries(IMAGE_TEMPLATES)) {
+    const [w, h] = t.size;
+    if (Math.abs(width / height - w / h) > 0.03 * (w / h)) continue;
+    const off = blocks.reduce((n, v, i) => n + Math.abs(v - parseInt(t.mark.slice(i * 2, i * 2 + 2), 16)), 0) / 64;
+    if (off <= near) { near = off; best = key; }
+  }
+  return best;
+}
 
 export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 // Letra que o alfabeto não tem usa a parecida.
-const NEAR = { w: 'v', v: 'u', z: 's', y: 'i', j: 'i', k: 'c', q: 'c', x: 's' };
+const NEAR = { w: 'v', v: 'u', z: 's', y: 'i', j: 'i', k: 'c', c: 'k', q: 'k', x: 's' };
 export function glyphKey(char, has) {
   const c = char.normalize('NFD')[0].toLowerCase();
   if (has(c)) return c;
@@ -75,3 +82,5 @@ export function knownTongues(entry, byId) {
 export function readable(user, people, byId) {
   return new Set(people.filter((p) => p.sheet?.jogador_id === user).flatMap((p) => knownTongues(p, byId)));
 }
+// O que já foi enviado para um idioma.
+export const tongueKind = ({ sheet = {} }) => (sheet.atlas ? 'Alfabeto' : sheet.atlas_num ? 'Sistema numérico' : 'Sem sinais ainda');

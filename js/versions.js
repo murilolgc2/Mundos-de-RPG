@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.46.0', date: '2026-12-31', title: 'Alfabetos e números com o seu nome', changes: [
+    'Os alfabetos e sistemas numéricos não têm mais nomes prontos: cada um é uma ficha com o nome que você der, quantas quiser.',
+    'É só enviar a imagem: o site acha as letras ou os números sozinho. Em imagens novas, confira e corrija na prévia.',
+    'Um idioma pode usar os números de um sistema numérico à parte.',
+  ] },
   { version: '0.45.0', date: '2026-12-30', title: 'Economia e idiomas', changes: [
     'Nova aba Economia: cada sistema tem três moedas, a relação entre elas, câmbio com outros sistemas e um conversor.',
     'Nova aba Idiomas: o mestre dá nome ao idioma e escolhe o alfabeto. Para os alfabetos de imagem, envie a imagem do modelo.',

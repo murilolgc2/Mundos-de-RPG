@@ -17,6 +17,7 @@ import { readCalendar, readWhen, relText, dateText, order } from './dates.js';
 import { dateFields } from './stories.js';
 import { thumb, cropFields, bindCrop } from './crop.js';
 import { worldHtml, bindWorld } from './world.js';
+import { tongueKind } from './alphabets.js';
 
 const fold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const slug = (type) => fold(type).replace(/[^a-z]/g, '');
@@ -268,7 +269,7 @@ export async function content(ctx) {
     // Evoluções e subdivisões ficam dentro da raça principal; a lista só as mostra na pesquisa.
     const nested = (e) => section === 'racas' && entries.some((p) => p.id === e.sheet?.origem_id);
     const gallery = (items) => `<div class="cards gallery">${items.map((e) => `<a class="card" href="${base}/${e.id}" ${nested(e) ? 'data-nested hidden' : ''}>
-        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}</a>`).join('')}</div>`;
+        <div class="art">${thumb(url(e.image_path), e.name, e.crop)}</div><span>${PEOPLE.includes(section) ? fullName(e, byId, url) : esc(e.name)}${e.hidden ? ' 🔒' : ''}</span>${stateTag(e) ? `<small class="tag">${stateTag(e)}</small>` : ''}${typed ? `<small>${originLabel(section, e)}</small>` : ''}${power ? `<small>${esc(powerLabel(e))}</small>` : ''}${e.map_path ? '<small>🗺 tem mapa</small>' : ''}${e.kind === 'idiomas' ? `<small>${tongueKind(e)}</small>` : ''}</a>`).join('')}</div>`;
     // Locais: o superior vira a divisória do que está dentro dele. Os soltos ficam pela divisão.
     const places = section === 'localizacao' ? entries.filter((e) => e.kind === 'localizacao') : [];
     const byDivision = (items) => [...(typed?.[1] ?? []), ['', 'Sem divisão']].map(([v, t]) => {

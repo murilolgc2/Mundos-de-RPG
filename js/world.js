@@ -4,8 +4,8 @@ import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
 import { coins, breakdown, rate, convert, readNumber } from './money.js';
-import { COMUM, templateOf, templateOptions, IMAGE_TEMPLATES, knownTongues, raceTongue } from './alphabets.js';
-import { cutAtlas } from './tongue.js';
+import { COMUM, knownTongues, raceTongue } from './alphabets.js';
+import { alphabetHtml, editAlphabet } from './charts.js';
 
 const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
 const num = (v) => Number(v.toFixed(4)).toLocaleString('pt-BR');
@@ -54,52 +54,6 @@ function editCoins(root, entry, systems, done) {
     done();
     return true;
   });
-}
-
-const sample = (key) => templateOf(key)?.label ?? 'não escolhido';
-function alphabetHtml(entry, ctx) {
-  const s = entry.sheet ?? {};
-  const ready = s.alfabeto && (templateOf(s.alfabeto)?.map || s.atlas);
-  const speakers = ctx.entries.filter((e) => PEOPLE.includes(e.kind) && knownTongues(e, ctx.byId).includes(entry.id));
-  const races = ctx.entries.filter((e) => e.kind === 'racas' && e.sheet?.idioma_id === entry.id);
-  return `<h2>Alfabeto</h2><p><strong><em>Letras:</em></strong> ${esc(sample(s.alfabeto))}${s.numeros ? `<br><strong><em>Números:</em></strong> ${esc(sample(s.numeros))}` : ''}</p>
-    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: abcdefghijklm nopqrstuvwxyz 0123456789=</p>` : '<p class="muted">Escolha o alfabeto para começar a escrever.</p>'}
-    ${ctx.editable ? '<p><button class="ghost" data-alphabet>Escolher alfabeto</button></p>' : ''}
-    ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
-    ${speakers.length ? `<p><strong><em>Quem conhece:</em></strong> ${speakers.map(ctx.link).join(', ')}</p>` : ''}`;
-}
-function editAlphabet(root, entry, done) {
-  const s = entry.sheet ?? {};
-  const list = (numbers, chosen) => templateOptions(numbers).map(([k, t]) => option(k, t, chosen)).join('');
-  const upload = (name) => `<label data-upload="${name}" hidden><span></span><input type="file" name="${name}" accept="image/png,image/jpeg,image/webp"></label>`;
-  const dialog = openDialog(root, `<form><h2>Alfabeto de <span class="no-tongue">${esc(entry.name)}</span></h2>
-    <label>Letras<select name="alfabeto"><option value="">Escolha</option>${list(false, s.alfabeto)}</select></label>${upload('letras')}
-    <label>Números<select name="numeros"><option value="">Números comuns</option>${list(true, s.numeros)}</select></label>${upload('algarismos')}
-    ${ACTIONS}</form>`, async (el) => {
-    const next = { ...s };
-    for (const [field, input, atlas] of [['alfabeto', 'letras', 'atlas'], ['numeros', 'algarismos', 'atlas_num']]) {
-      const key = el.elements[field].value;
-      next[field] = key;
-      if (!IMAGE_TEMPLATES[key]) { delete next[atlas]; continue; }
-      const file = el.elements[input].files[0];
-      if (!file) { if (key === s[field] && s[atlas]) continue; toast(`Envie a imagem do modelo ${IMAGE_TEMPLATES[key].label}.`); return false; }
-      try { next[atlas] = await cutAtlas(file, key); } catch (err) { toast(err.message); return false; }
-    }
-    if (!next.alfabeto && !next.numeros) { toast('Escolha as letras ou os números.'); return false; }
-    if (!await saveEntry(entry, { sheet: next })) return false;
-    done();
-    return true;
-  });
-  const sync = () => {
-    for (const [field, input] of [['alfabeto', 'letras'], ['numeros', 'algarismos']]) {
-      const key = dialog.querySelector(`[name=${field}]`).value;
-      const row = dialog.querySelector(`[data-upload=${input}]`);
-      row.hidden = !IMAGE_TEMPLATES[key];
-      if (!row.hidden) row.querySelector('span').textContent = `Imagem do modelo ${IMAGE_TEMPLATES[key].label}${key === s[field] ? ' (vazio mantém a atual)' : ''}`;
-    }
-  };
-  dialog.querySelectorAll('select').forEach((el) => el.addEventListener('change', sync));
-  sync();
 }
 
 // Raças e reinos escolhem um idioma.
@@ -156,8 +110,8 @@ export function bindWorld(root, entry, ctx, done) {
   const on = (sel, fn) => { const el = root.querySelector(sel); if (el) el.onclick = fn; };
   const systems = ctx.entries.filter((e) => e.kind === 'economia');
   on('[data-coins]', () => editCoins(root, entry, systems, done));
-  on('[data-alphabet]', () => editAlphabet(root, entry, done));
-  on('[data-tongue]', () => editTongue(root, entry, ctx.entries.filter((e) => e.kind === 'idiomas'), done));
+  on('[data-alphabet]', () => editAlphabet(root, entry, ctx.entries, done));
+  on('[data-tongue]', () => editTongue(root, entry, ctx.entries.filter((e) => e.kind === 'idiomas' && !(e.sheet?.atlas_num && !e.sheet?.atlas)), done));
   on('[data-speaks]', () => editSpeaks(root, entry, ctx, done));
   const box = root.querySelector('[data-converter]');
   if (box) {
