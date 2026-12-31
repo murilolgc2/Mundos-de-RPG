@@ -38,6 +38,12 @@ export function identify(width, height, blocks) {
 }
 
 export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+// O acento (ou a cedilha) de uma letra, para desenhar junto do sinal. Sem acento: null.
+const MARKS = { '\u0300': '`', '\u0301': '´', '\u0302': 'ˆ', '\u0303': '˜', '\u0308': '¨', '\u0327': '¸' };
+export function accentOf(char) {
+  const code = char.normalize('NFD')[1];
+  return MARKS[code] ? { mark: MARKS[code], below: code === '\u0327' } : null;
+}
 // Letra que o alfabeto não tem usa a parecida.
 const NEAR = { w: 'v', v: 'u', z: 's', y: 'i', j: 'i', k: 'c', c: 'k', q: 'k', x: 's' };
 export function glyphKey(char, has) {

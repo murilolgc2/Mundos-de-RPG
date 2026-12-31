@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coins, breakdown, rate, convert } from '../js/money.js';
 import { detect, fill, retype } from '../js/detect.js';
-import { parse, bare, glyphKey, knownTongues, readable, IMAGE_TEMPLATES, identify, RUNES } from '../js/alphabets.js';
+import { parse, bare, glyphKey, knownTongues, readable, IMAGE_TEMPLATES, identify, RUNES, accentOf } from '../js/alphabets.js';
 
 const sys = (id, extra = {}) => ({ id, sheet: { moedas: [{ nome: 'Ouro' }, { nome: 'Prata' }, { nome: 'Cobre' }], taxa1: '10', taxa2: '100', ...extra } });
 
@@ -62,4 +62,10 @@ test('quem sabe o quê: raça dá um, híbrida não dá, jogador lê pelos seus'
   assert.deepEqual(knownTongues(hero, byId), ['elf', 'dra']);
   assert.deepEqual([...readable('u1', [hero], byId)], ['elf', 'dra']);
   assert.equal(readable('u2', [hero], byId).size, 0);
+});
+test('acentos e cedilha são desenhados junto do sinal', () => {
+  assert.deepEqual(accentOf('á'), { mark: '´', below: false });
+  assert.deepEqual(accentOf('Ã'), { mark: '˜', below: false });
+  assert.deepEqual(accentOf('ç'), { mark: '¸', below: true });
+  assert.equal(accentOf('a'), null);
 });

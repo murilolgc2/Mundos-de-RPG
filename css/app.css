@@ -296,3 +296,6 @@ form.with-side>.actions [data-save]{order:-1}
 .cut-signs label{display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;width:3.4rem}
 .cut-signs canvas{width:3rem;height:3rem;background:#fff;border-radius:4px}
 .cut-signs input{width:3rem;text-align:center;text-transform:uppercase;padding:.2rem}
+.tongue .accented{position:relative;display:inline-block}
+.tongue .accented::after{content:attr(data-mark);position:absolute;left:0;right:0;top:-.22em;text-align:center;line-height:1;font-size:1.15em;font-weight:700}
+.tongue .accented.below::after{top:auto;bottom:-.3em}

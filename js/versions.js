@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.46.1', date: '2026-12-31', title: 'Acentos nos alfabetos', changes: [
+    'Os acentos e o ç aparecem junto dos sinais, em qualquer alfabeto. Antes, sumiam.',
+    'Se a sua imagem tiver um sinal próprio para uma letra acentuada, escreva a letra na prévia e ele é usado.',
+  ] },
   { version: '0.46.0', date: '2026-12-31', title: 'Alfabetos e números com o seu nome', changes: [
     'Os alfabetos e sistemas numéricos não têm mais nomes prontos: cada um é uma ficha com o nome que você der, quantas quiser.',
     'É só enviar a imagem: o site acha as letras ou os números sozinho. Em imagens novas, confira e corrija na prévia.',

@@ -150,7 +150,9 @@ function preview(box, image, result, mode) {
   box.querySelectorAll('[data-char]').forEach((input) => {
     input.onchange = () => {
       const value = input.value.trim().toLowerCase();
-      if (value && !sequence.includes(value)) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 9.'); input.value = item(input.dataset.char).char; return; }
+      // Uma imagem pode trazer sinais próprios para letras acentuadas.
+      const fits = sequence.includes(value) || (mode === 'letras' && /^\p{L}$/u.test(value));
+      if (value && !fits) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 9.'); input.value = item(input.dataset.char).char; return; }
       if (result.known) { item(input.dataset.char).char = value; return; }
       const used = result.lines.filter((l) => l.use).flatMap((l) => l.items);
       const next = retype(used.map((i) => i.char), used.indexOf(item(input.dataset.char)), value, sequence);

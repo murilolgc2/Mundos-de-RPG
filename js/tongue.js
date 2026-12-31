@@ -1,5 +1,5 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
-import { parse, fold, glyphKey, readable, COMUM, RUNES } from './alphabets.js';
+import { parse, fold, glyphKey, accentOf, readable, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
 
 let world = null; // { byName, knows, all }
@@ -34,15 +34,26 @@ function glyphs(phrase, lang) {
       const digit = /\d/.test(char);
       if (!digit && !/\p{L}/u.test(char)) { box.append(char); continue; }
       const atlas = digit ? numbers : sheet.atlas;
-      const key = atlas && glyphKey(char, (c) => c in atlas.at);
+      // A imagem pode ter um sinal próprio para a letra acentuada; senão, o acento é desenhado.
+      const own = atlas && char.toLowerCase() in atlas.at ? char.toLowerCase() : null;
+      const key = own ?? (atlas && glyphKey(char, (c) => c in atlas.at));
+      const accent = own || digit ? null : accentOf(char);
+      const put = (sign) => {
+        if (!accent) return box.append(sign);
+        const wrap = document.createElement('span');
+        wrap.className = `accented${accent.below ? ' below' : ''}`;
+        wrap.dataset.mark = accent.mark;
+        wrap.append(sign);
+        box.append(wrap);
+      };
       // Num sistema só de números, as palavras em volta continuam comuns.
-      if (!key) { box.append(digit || onlyNumbers ? char : rune(char)); continue; }
+      if (!key) { if (digit || onlyNumbers) box.append(char); else put(rune(char)); continue; }
       const [x, w] = atlas.at[key];
       const sign = document.createElement('i');
       sign.className = `g g-${digit ? 'n' : 'l'}-${digit ? owner : lang.id}`;
       const em = (px) => `${(px / atlas.h * 1.6).toFixed(3)}em`;
       sign.style.cssText = `width:${em(w)};-webkit-mask-position:-${em(x)} 0;mask-position:-${em(x)} 0;-webkit-mask-size:${em(atlas.w)} 1.6em;mask-size:${em(atlas.w)} 1.6em`;
-      box.append(sign);
+      put(sign);
     }
     out.append(box);
   }
