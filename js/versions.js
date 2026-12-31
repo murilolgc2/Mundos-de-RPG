@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.48.0', date: '2026-12-31', title: 'Duas ou três moedas', changes: [
+    'Cada sistema econômico pode ter 2 ou 3 moedas. Escolha em Definir moedas.',
+  ] },
   { version: '0.47.0', date: '2026-12-31', title: 'Símbolos redesenhados', changes: [
     'O texto comum da imagem (letras e números) serve só de legenda e não entra mais como símbolo.',
     'Os símbolos agora são redesenhados em traço limpo, em vez de recortados da foto.',

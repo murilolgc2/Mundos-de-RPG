@@ -1,14 +1,15 @@
-// Sistema econômico: três moedas por sistema, da maior para a menor, e câmbio entre sistemas.
+// Sistema econômico: duas ou três moedas por sistema, da maior para a menor, e câmbio entre sistemas.
 const positive = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
 export const readNumber = positive;
 
-// Cada moeda com o seu valor contado na menor. Sem as três e as duas relações, não há sistema.
+// Cada moeda com o seu valor contado na menor. São 2 ou 3, com uma relação entre cada par vizinho.
 export function coins(sheet = {}) {
   const list = sheet.moedas ?? [];
   const a = positive(sheet.taxa1);
-  const b = positive(sheet.taxa2);
-  if (list.length !== 3 || list.some((c) => !String(c?.nome ?? '').trim()) || !a || !b) return null;
-  return list.map((c, i) => ({ nome: c.nome, simbolo: c.simbolo ?? '', value: [a * b, b, 1][i] }));
+  const b = list.length === 3 ? positive(sheet.taxa2) : 1;
+  if (list.length < 2 || list.length > 3 || list.some((c) => !String(c?.nome ?? '').trim()) || !a || !b) return null;
+  const values = list.length === 3 ? [a * b, b, 1] : [a, 1];
+  return list.map((c, i) => ({ nome: c.nome, simbolo: c.simbolo ?? '', value: values[i] }));
 }
 // Uma quantia (na menor moeda) em moedas inteiras, começando pela maior.
 export function breakdown(units, list) {

@@ -11,19 +11,19 @@ const ACTIONS = '<div class="row end actions"><button type="button" class="ghost
 const num = (v) => Number(v.toFixed(4)).toLocaleString('pt-BR');
 const option = (value, text, chosen) => `<option value="${value}" ${value === (chosen ?? '') ? 'selected' : ''}>${esc(text)}</option>`;
 const coinName = (c) => `${esc(c.nome)}${c.simbolo ? ` (${esc(c.simbolo)})` : ''}`;
-const money = (units, list) => breakdown(units, list).filter((c) => c.qty).map((c) => `${num(c.qty)} ${c.nome}`).join(', ') || `0 ${list[2].nome}`;
+const money = (units, list) => breakdown(units, list).filter((c) => c.qty).map((c) => `${num(c.qty)} ${c.nome}`).join(', ') || `0 ${list.at(-1).nome}`;
 
 function economyHtml(entry, ctx) {
   const list = coins(entry.sheet);
   const systems = ctx.entries.filter((e) => e.kind === 'economia');
   const edit = ctx.editable ? '<p><button class="ghost" data-coins>Definir moedas</button></p>' : '';
-  if (!list) return `<h2>Moedas</h2><p class="muted">Este sistema ainda não tem as três moedas.</p>${edit}`;
-  const [a, b, c] = list;
+  if (!list) return `<h2>Moedas</h2><p class="muted">Este sistema ainda não tem moedas.</p>${edit}`;
+  const a = list[0];
+  const small = list.at(-1);
   const others = systems.filter((s) => s.id !== entry.id && coins(s.sheet) && rate(entry.id, s.id, systems) !== null);
   return `<h2>Moedas</h2><ul>
-      <li><strong>1 ${coinName(a)}</strong> = ${num(a.value / b.value)} ${esc(b.nome)} = ${num(a.value)} ${esc(c.nome)}</li>
-      <li><strong>1 ${coinName(b)}</strong> = ${num(b.value)} ${esc(c.nome)}</li>
-      <li><strong>${coinName(c)}</strong> é a menor moeda</li></ul>
+      ${list.slice(0, -1).map((c, i) => `<li><strong>1 ${coinName(c)}</strong> = ${list.slice(i + 1).map((o) => `${num(c.value / o.value)} ${esc(o.nome)}`).join(' = ')}</li>`).join('')}
+      <li><strong>${coinName(small)}</strong> é a menor moeda</li></ul>
     ${others.length ? `<h2>Câmbio</h2><ul>${others.map((s) => `<li>1 ${esc(a.nome)} = ${num(rate(entry.id, s.id, systems))} ${esc(coins(s.sheet)[0].nome)} <small class="muted">(<a href="#/rpg/${entry.rpg_id}/economia/${s.id}">${esc(s.name)}</a>)</small></li>`).join('')}</ul>` : ''}
     <h2>Conversor</h2><div class="row converter" data-converter>
       <label>Quantia<input type="number" min="0" step="any" value="1" data-qty></label>
@@ -34,26 +34,38 @@ function economyHtml(entry, ctx) {
 function editCoins(root, entry, systems, done) {
   const sheet = entry.sheet ?? {};
   const list = sheet.moedas ?? [];
-  const titles = ['Moeda maior', 'Moeda do meio', 'Moeda menor'];
+  const titles = ['Moeda maior', 'Segunda moeda', 'Terceira moeda'];
+  const count = list.length === 2 ? 2 : 3;
   const defaults = [['Ouro', 'PO'], ['Prata', 'PP'], ['Cobre', 'PC']];
   openDialog(root, `<form><h2>Moedas de ${esc(entry.name)}</h2>
-    ${titles.map((t, i) => `<fieldset><legend>${t}</legend>
+    <label>Quantas moedas<select name="quantas">${[2, 3].map((n) => `<option value="${n}" ${n === count ? 'selected' : ''}>${n} moedas</option>`).join('')}</select></label>
+    ${titles.map((t, i) => `<fieldset ${i === 2 ? 'data-third' : ''}><legend>${t}</legend>
       <label>Nome<input name="nome${i}" maxlength="30" required value="${esc(list[i]?.nome ?? defaults[i][0])}"></label>
       <label>Símbolo<input name="simbolo${i}" maxlength="8" value="${esc(list[i]?.simbolo ?? defaults[i][1])}"></label></fieldset>`).join('')}
-    <label>1 moeda maior vale quantas do meio?<input name="taxa1" inputmode="decimal" required value="${esc(sheet.taxa1 ?? '10')}"></label>
-    <label>1 moeda do meio vale quantas menores?<input name="taxa2" inputmode="decimal" required value="${esc(sheet.taxa2 ?? '10')}"></label>
+    <label>1 moeda maior vale quantas da segunda?<input name="taxa1" inputmode="decimal" required value="${esc(sheet.taxa1 ?? '10')}"></label>
+    <label data-third>1 da segunda vale quantas da terceira?<input name="taxa2" inputmode="decimal" required value="${esc(sheet.taxa2 ?? '10')}"></label>
     <fieldset><legend>Câmbio com outro sistema</legend>
       <label>Sistema<select name="cambio_id"><option value="">Nenhum</option>${systems.filter((s) => s.id !== entry.id).map((s) => option(s.id, s.name, sheet.cambio_id)).join('')}</select></label>
       <label>1 moeda maior daqui vale quantas moedas maiores de lá?<input name="cambio_valor" inputmode="decimal" value="${esc(sheet.cambio_valor)}"></label></fieldset>
     ${ACTIONS}</form>`, async (el) => {
     const v = (n) => el.elements[n].value.trim();
-    const next = { ...sheet, moedas: [0, 1, 2].map((i) => ({ nome: v(`nome${i}`), simbolo: v(`simbolo${i}`) })), taxa1: v('taxa1'), taxa2: v('taxa2'), cambio_id: v('cambio_id'), cambio_valor: v('cambio_id') ? v('cambio_valor') : '' };
-    if (!coins(next)) { toast('Dê nome às três moedas e um valor maior que zero às duas relações.'); return false; }
+    const next = { ...sheet, moedas: [0, 1, 2].slice(0, Number(v('quantas'))).map((i) => ({ nome: v(`nome${i}`), simbolo: v(`simbolo${i}`) })), taxa1: v('taxa1'), taxa2: v('quantas') === '3' ? v('taxa2') : '', cambio_id: v('cambio_id'), cambio_valor: v('cambio_id') ? v('cambio_valor') : '' };
+    if (!coins(next)) { toast('Dê nome a cada moeda e um valor maior que zero às relações.'); return false; }
     if (next.cambio_id && !readNumber(next.cambio_valor)) { toast('Diga quanto vale o câmbio.'); return false; }
     if (!await saveEntry(entry, { sheet: next })) return false;
     done();
     return true;
   });
+  const form = root.querySelector('dialog form');
+  const third = () => {
+    const off = form.elements.quantas.value === '2';
+    form.querySelectorAll('[data-third]').forEach((el) => {
+      el.hidden = off;
+      el.querySelectorAll('input').forEach((input) => { input.disabled = off; });
+    });
+  };
+  form.elements.quantas.addEventListener('change', third);
+  third();
 }
 
 // Raças e reinos escolhem um idioma.

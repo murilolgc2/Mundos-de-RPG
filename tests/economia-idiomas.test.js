@@ -11,6 +11,13 @@ test('três moedas viram valores na menor', () => {
   assert.equal(coins({ moedas: [{ nome: 'Ouro' }], taxa1: 1, taxa2: 1 }), null);
   assert.deepEqual(breakdown(2345, coins(sys('a').sheet)).map((c) => c.qty), [2, 3, 45]);
 });
+test('um sistema pode ter duas moedas, nunca uma ou quatro', () => {
+  const duas = { moedas: [{ nome: 'Ouro' }, { nome: 'Cobre' }], taxa1: '20' };
+  assert.deepEqual(coins(duas).map((c) => c.value), [20, 1]);
+  assert.deepEqual(breakdown(45, coins(duas)).map((c) => c.qty), [2, 5]);
+  assert.equal(coins({ moedas: [{ nome: 'Ouro' }], taxa1: '1' }), null);
+  assert.equal(coins({ moedas: [1, 2, 3, 4].map((n) => ({ nome: `m${n}` })), taxa1: '1', taxa2: '1' }), null);
+});
 test('câmbio direto, ao contrário e por um terceiro', () => {
   const all = [sys('a', { cambio_id: 'b', cambio_valor: '2' }), sys('b', { cambio_id: 'c', cambio_valor: '5' }), sys('c'), sys('d')];
   assert.equal(rate('a', 'b', all), 2);
