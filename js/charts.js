@@ -4,9 +4,11 @@ import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
 import { IMAGE_TEMPLATES, identify, knownTongues, LETTERS, DIGITS } from './alphabets.js';
-import { detect, fill, retype } from './detect.js';
+import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
+import { shape, match, byLabels } from './labels.js';
+import { trace } from './trace.js';
 
-const HEIGHT = 40;
+const HEIGHT = 200;
 const MAX_WIDTH = 1600;
 const MODES = { letras: { sequence: LETTERS, atlas: 'atlas', title: 'Letras' }, numeros: { sequence: DIGITS, atlas: 'atlas_num', title: 'Números' } };
 
@@ -51,6 +53,50 @@ function blocksOf({ canvas }) {
   return out;
 }
 
+// Letras e números comuns desenhados pelo próprio navegador, para reconhecer as legendas.
+let print;
+export function printed() {
+  if (print) return print;
+  const canvas = Object.assign(document.createElement('canvas'), { width: 80, height: 80 });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  print = [];
+  for (const family of ['Arial', 'Helvetica', 'Verdana', 'Times New Roman', 'Georgia', 'Garamond', 'Palatino Linotype', 'Cambria', 'Segoe UI', 'DejaVu Serif', 'P052', 'EB Garamond', 'sans-serif', 'serif']) {
+    for (const weight of [400, 700]) {
+      for (const char of `${LETTERS}${LETTERS.toUpperCase()}${DIGITS}`) {
+        ctx.clearRect(0, 0, 80, 80);
+        ctx.font = `${weight} 48px "${family}"`;
+        if (family.includes('serif')) ctx.font = `${weight} 48px ${family}`;
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(char, 16, 58);
+        const d = ctx.getImageData(0, 0, 80, 80).data;
+        const mask = new Float32Array(6400);
+        let [x0, y0, x1, y1] = [80, 80, 0, 0];
+        for (let i = 0; i < 6400; i++) {
+          mask[i] = d[i * 4 + 3] / 255;
+          if (mask[i] > 0.4) { x0 = Math.min(x0, i % 80); y0 = Math.min(y0, Math.floor(i / 80)); x1 = Math.max(x1, (i % 80) + 1); y1 = Math.max(y1, Math.floor(i / 80) + 1); }
+        }
+        if (x1 > x0) print.push({ char, ...shape(mask, 80, [x0, y0, x1, y1]) });
+      }
+    }
+  }
+  return print;
+}
+// Os sinais de uma imagem nova, achados pelas legendas em letra comum. Sem legenda, null.
+export function captioned({ canvas }, sequence) {
+  // Legendas costumam ser miúdas: a leitura é feita numa cópia ampliada.
+  const grow = Math.max(1, 1600 / canvas.width);
+  const big = Object.assign(document.createElement('canvas'), { width: Math.round(canvas.width * grow), height: Math.round(canvas.height * grow) });
+  const ctx = big.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(canvas, 0, 0, big.width, big.height);
+  const { mask } = inkOf(ctx.getImageData(0, 0, big.width, big.height).data, big.width, big.height);
+  const items = blobs(mask, big.width, big.height).map((box) => ({ box, ...match(shape(mask, big.width, box), printed()) }));
+  const found = byLabels(items, sequence, (boxes) => arrange(boxes).flat());
+  if (!found) return null;
+  const back = (i) => ({ ...i, box: i.box.map((v) => v / grow) });
+  return { side: found.side, symbols: found.symbols.map(back), rest: found.rest.map(back) };
+}
+
 // Os sinais de uma imagem, em linhas, cada um com o que o site acha que é.
 function read(image, mode) {
   const { sequence } = MODES[mode];
@@ -78,16 +124,22 @@ function read(image, mode) {
   }
   const found = detect(data, canvas.width, canvas.height);
   if (!found.lines.length) throw new Error('Não achei sinais nessa imagem.');
+  const read = captioned(image, sequence);
+  const ink = (d, i) => {
+    const light = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+    return 0.5 + (found.dark ? light - found.cut : found.cut - light) / 60;
+  };
+  if (read) {
+    // O texto comum fica de fora: só os símbolos entram na prévia.
+    const items = read.symbols.map((i) => ({ char: i.char, box: i.box }));
+    return { known: true, labelled: true, ink, lines: [{ use: true, items }], rest: read.rest.map((i) => ({ char: '', box: i.box })) };
+  }
   const lines = found.lines.map((line) => {
     // A mesma altura na linha toda mantém a base das letras.
     const top = Math.min(...line.items.map((b) => b[1]));
     const bottom = Math.max(...line.items.map((b) => b[3]));
     return { use: line.use, items: line.items.map((b) => ({ char: '', box: [b[0], top, b[2], bottom] })) };
   });
-  const ink = (d, i) => {
-    const light = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
-    return 0.5 + (found.dark ? light - found.cut : found.cut - light) / 60;
-  };
   return { known: false, ink, lines };
 }
 // Dá a cada sinal das linhas marcadas a letra seguinte, na ordem de leitura.
@@ -98,53 +150,64 @@ function number(result, sequence) {
   used.forEach((item, i) => { item.char = letters[i]; });
 }
 
-// Recorta os sinais escolhidos numa tira só, branca sobre transparente.
-function atlasOf(image, result) {
+// Quanta tinta há em cada ponto de um sinal, numa versão ampliada e com uma pequena folga.
+function inkOfSign(image, result, [x0, y0, x1, y1]) {
+  const grow = HEIGHT / (y1 - y0);
+  const pad = 4;
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round((x1 - x0) * grow)) + pad * 2, height: HEIGHT + pad * 2 });
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image.canvas, x0, y0, x1 - x0, y1 - y0, pad, pad, canvas.width - pad * 2, HEIGHT);
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const ink = new Float32Array(canvas.width * canvas.height);
+  for (let y = pad; y < canvas.height - pad; y++) for (let x = pad; x < canvas.width - pad; x++) {
+    const i = y * canvas.width + x;
+    ink[i] = Math.min(1, Math.max(0, result.ink(d, i * 4)));
+  }
+  return { ink, width: canvas.width, height: canvas.height };
+}
+// Redesenha um sinal: [largura, caminho], numa altura de 100 para o mais alto.
+function draw(image, result, box, tallest) {
+  const sign = inkOfSign(image, result, box);
+  const share = (box[3] - box[1]) / tallest;
+  const units = Math.round(1000 * share * sign.height / HEIGHT);
+  return { d: trace(sign.ink, sign.width, sign.height, units), w: Math.round(sign.width * units / sign.height), h: units };
+}
+function drawingsOf(image, result) {
+  // Se a mesma letra aparece duas vezes (maiúsculas em cima, minúsculas embaixo), vale a última.
   const chosen = new Map(result.lines.filter((l) => l.use).flatMap((l) => l.items).filter((i) => i.char).map((i) => [i.char, i.box]));
   if (!chosen.size) return null;
-  const list = [...chosen].map(([c, [x0, y0, x1, y1]]) => ({ c, x: x0, y: y0, w: x1 - x0, h: y1 - y0 }));
-  const tallest = Math.max(...list.map((l) => l.h));
-  for (const l of list) l.out = Math.min(80, Math.max(4, Math.round(l.w * HEIGHT / tallest)));
-  const canvas = Object.assign(document.createElement('canvas'), { width: list.reduce((n, l) => n + l.out + 2, 0), height: HEIGHT });
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // A medida é um sinal alto comum: um só sinal enorme não pode encolher todos os outros.
+  const heights = [...chosen.values()].map((b) => b[3] - b[1]).sort((a, b) => a - b);
+  const tallest = heights[Math.floor((heights.length - 1) * 0.8)];
   const at = {};
-  let left = 0;
-  for (const l of list) {
-    const height = l.h * HEIGHT / tallest;
-    const top = (HEIGHT - height) / 2;
-    // Cada sinal é recortado à parte, para o fundo em volta não virar traço.
-    const piece = Object.assign(document.createElement('canvas'), { width: l.out, height: Math.max(1, Math.round(height)) });
-    const cut = piece.getContext('2d', { willReadFrequently: true });
-    cut.drawImage(image.canvas, l.x, l.y, l.w, l.h, 0, 0, piece.width, piece.height);
-    const pixels = cut.getImageData(0, 0, piece.width, piece.height);
-    const d = pixels.data;
-    for (let i = 0; i < d.length; i += 4) {
-      // Poucos tons deixam o arquivo pequeno.
-      const ink = Math.round(Math.min(1, Math.max(0, result.ink(d, i))) * 4) * 63.75;
-      d[i] = d[i + 1] = d[i + 2] = 255;
-      d[i + 3] = ink;
-    }
-    ctx.putImageData(pixels, left, Math.round(top));
-    at[l.c] = [left, l.out];
-    left += l.out + 2;
+  for (const [char, box] of chosen) {
+    const { d, w, h } = draw(image, result, box, tallest);
+    if (d) at[char] = [w, h, d];
   }
-  return { src: canvas.toDataURL('image/png'), w: canvas.width, h: HEIGHT, at };
+  return Object.keys(at).length ? { at } : null;
 }
 
+const sign = (id, item, on) => `<label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="1" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label>`;
 // A prévia: cada sinal achado com um campo para dizer o que ele é.
 function preview(box, image, result, mode) {
   const { sequence } = MODES[mode];
   const total = result.lines.filter((l) => l.use).reduce((n, l) => n + l.items.length, 0);
-  box.innerHTML = `<p class="muted">${result.known ? 'Reconheci esta imagem.' : 'Imagem nova: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.'} Sinais usados: ${total}.</p>
+  const how = result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
+    : result.known ? 'Reconheci esta imagem.' : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
+  box.innerHTML = `<p class="muted">${how} Sinais usados: ${total}.</p>
     ${result.lines.map((line, n) => `<fieldset class="cut-line${line.use ? '' : ' off'}">${result.known ? '' : `<label class="check"><input type="checkbox" data-line="${n}" ${line.use ? 'checked' : ''}> Usar esta linha</label>`}
-      <div class="cut-signs">${line.items.map((item, i) => `<label><canvas width="48" height="48" data-sign="${n}.${i}"></canvas><input maxlength="1" data-char="${n}.${i}" aria-label="Que sinal é este" value="${esc(item.char)}" ${line.use ? '' : 'disabled'}></label>`).join('')}</div></fieldset>`).join('')}`;
-  const item = (id) => { const [n, i] = id.split('.').map(Number); return result.lines[n].items[i]; };
+      <div class="cut-signs">${line.items.map((item, i) => sign(`${n}.${i}`, item, line.use)).join('')}</div></fieldset>`).join('')}
+    ${result.rest?.length ? `<details><summary>Faltou algum símbolo? (${result.rest.length} partes ignoradas)</summary><div class="cut-signs">${result.rest.map((item, i) => sign(`r.${i}`, item, true)).join('')}</div></details>` : ''}`;
+  const item = (id) => { const [n, i] = id.split('.'); return n === 'r' ? result.rest[i] : result.lines[n].items[i]; };
   box.querySelectorAll('[data-sign]').forEach((c) => {
-    const [x0, y0, x1, y1] = item(c.dataset.sign).box;
-    const scale = 44 / Math.max(x1 - x0, y1 - y0);
-    const [w, h] = [(x1 - x0) * scale, (y1 - y0) * scale];
+    const sign = item(c.dataset.sign).box;
+    const { d, w, h } = draw(image, result, sign, sign[3] - sign[1]);
+    const scale = 44 / Math.max(w, h);
     const ctx = c.getContext('2d');
-    ctx.drawImage(image.canvas, x0, y0, x1 - x0, y1 - y0, (48 - w) / 2, (48 - h) / 2, w, h);
+    ctx.translate((48 - w * scale) / 2, (48 - h * scale) / 2);
+    ctx.scale(scale, scale);
+    ctx.fill(new Path2D(d), 'evenodd');
   });
   box.querySelectorAll('[data-line]').forEach((c) => { c.onchange = () => { result.lines[Number(c.dataset.line)].use = c.checked; number(result, sequence); preview(box, image, result, mode); }; });
   box.querySelectorAll('[data-char]').forEach((input) => {
@@ -153,7 +216,12 @@ function preview(box, image, result, mode) {
       // Uma imagem pode trazer sinais próprios para letras acentuadas.
       const fits = sequence.includes(value) || (mode === 'letras' && /^\p{L}$/u.test(value));
       if (value && !fits) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 9.'); input.value = item(input.dataset.char).char; return; }
-      if (result.known) { item(input.dataset.char).char = value; return; }
+      if (result.known) {
+        const chosen = item(input.dataset.char);
+        chosen.char = value;
+        if (input.dataset.char.startsWith('r.') && value && !result.lines[0].items.includes(chosen)) result.lines[0].items.push(chosen);
+        return;
+      }
       const used = result.lines.filter((l) => l.use).flatMap((l) => l.items);
       const next = retype(used.map((i) => i.char), used.indexOf(item(input.dataset.char)), value, sequence);
       used.forEach((i, n) => { i.char = next[n]; });
@@ -181,14 +249,14 @@ export function editAlphabet(root, entry, entries, done) {
     for (const [mode, { atlas, title }] of Object.entries(MODES)) {
       if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
       if (!found[mode]) continue;
-      const cut = atlasOf(found[mode].image, found[mode].result);
+      const cut = drawingsOf(found[mode].image, found[mode].result);
       if (!cut) { toast(`Diga ao menos um sinal em ${title.toLowerCase()}.`); return false; }
       next[atlas] = cut;
     }
     next.numeros_id = el.elements.numeros_id?.value ?? '';
     // Imagem conhecida que traz letras e números já entrega os dois.
     if (found.letras?.result.known && !found.numeros && !next.numeros_id) {
-      try { next.atlas_num = atlasOf(found.letras.image, read(found.letras.image, 'numeros')) ?? next.atlas_num; } catch { /* essa imagem não tem números */ }
+      try { next.atlas_num = drawingsOf(found.letras.image, read(found.letras.image, 'numeros')) ?? next.atlas_num; } catch { /* essa imagem não tem números */ }
     }
     delete next.alfabeto;
     delete next.numeros;

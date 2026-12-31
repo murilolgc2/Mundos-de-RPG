@@ -299,3 +299,5 @@ form.with-side>.actions [data-save]{order:-1}
 .tongue .accented{position:relative;display:inline-block}
 .tongue .accented::after{content:attr(data-mark);position:absolute;left:0;right:0;top:-.22em;text-align:center;line-height:1;font-size:1.15em;font-weight:700}
 .tongue .accented.below::after{top:auto;bottom:-.3em}
+.tongue svg.g{display:inline-block;margin-right:.08em;vertical-align:-.3em;fill:currentColor;overflow:visible}
+.cut-signs canvas{color:#000}

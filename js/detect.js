@@ -27,7 +27,7 @@ export function inkOf(rgba, width, height) {
 }
 
 // Manchas ligadas, como caixas [x0, y0, x1, y1].
-function blobs(mask, width, height) {
+export function blobs(mask, width, height) {
   const seen = new Uint8Array(mask.length);
   const out = [];
   const stack = [];
@@ -61,8 +61,10 @@ const tall = (b) => b[3] - b[1];
 const quantile = (list, q) => [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * q))] ?? 0;
 
 // Junta as manchas em linhas, e em cada linha os pedaços de um mesmo sinal.
-function arrange(list) {
+export function arrange(list) {
   const usual = quantile(list.map(tall), 0.75);
+  // Tracinhos soltos (como o de “-A”) não são sinais nem pedaços deles.
+  list = list.filter((b) => !(tall(b) <= usual * 0.15 && b[2] - b[0] <= usual * 0.55 && b[2] - b[0] > tall(b) * 2));
   const lines = [];
   for (const b of list.filter((x) => tall(x) >= usual * 0.55).sort((a, b) => a[1] + a[3] - b[1] - b[3])) {
     const line = lines.find((l) => Math.min(l.y1, b[3]) - Math.max(l.y0, b[1]) > 0.5 * Math.min(l.y1 - l.y0, tall(b)));
@@ -105,7 +107,7 @@ export function detect(rgba, width, height) {
   const lines = arrange(blobs(mask, width, height));
   const heights = lines.map((l) => quantile(l.map(tall), 0.5));
   const usual = quantile(lines.flatMap((l, i) => l.map(() => heights[i])), 0.75);
-  return { dark, cut, lines: lines.map((items, i) => ({ items, use: items.length > 1 && heights[i] >= usual * 0.72 && heights[i] <= usual * 1.8 })) };
+  return { dark, cut, mask, lines: lines.map((items, i) => ({ items, use: items.length > 1 && heights[i] >= usual * 0.72 && heights[i] <= usual * 1.8 })) };
 }
 
 // Distribui o alfabeto (ou os algarismos) pelos sinais, na ordem de leitura.

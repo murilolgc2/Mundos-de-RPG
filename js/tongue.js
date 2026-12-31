@@ -17,6 +17,19 @@ export function setTongues({ entries, user, all }) {
 }
 export const clearTongues = () => { world = null; };
 
+const SVG = 'http://www.w3.org/2000/svg';
+function vector([w, h, d]) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${Number(w)} ${Number(h)}`);
+  svg.setAttribute('class', 'g');
+  // 1000 unidades é a altura do sinal mais alto do alfabeto.
+  svg.style.cssText = `width:${(w * 1.6 / 1000).toFixed(3)}em;height:${(h * 1.6 / 1000).toFixed(3)}em`;
+  const path = svg.appendChild(document.createElementNS(SVG, 'path'));
+  path.setAttribute('d', d);
+  path.setAttribute('fill-rule', 'evenodd');
+  return svg;
+}
+
 // Os sinais de um idioma no lugar das letras da frase. Letra sem desenho vira runa.
 function glyphs(phrase, lang) {
   const out = document.createDocumentFragment();
@@ -48,6 +61,8 @@ function glyphs(phrase, lang) {
       };
       // Num sistema só de números, as palavras em volta continuam comuns.
       if (!key) { if (digit || onlyNumbers) box.append(char); else put(rune(char)); continue; }
+      // Sinais redesenhados são vetores; os antigos, pedaços de imagem.
+      if (atlas.at[key].length === 3) { put(vector(atlas.at[key])); continue; }
       const [x, w] = atlas.at[key];
       const sign = document.createElement('i');
       sign.className = `g g-${digit ? 'n' : 'l'}-${digit ? owner : lang.id}`;

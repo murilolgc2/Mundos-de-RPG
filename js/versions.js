@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.47.0', date: '2026-12-31', title: 'Símbolos redesenhados', changes: [
+    'O texto comum da imagem (letras e números) serve só de legenda e não entra mais como símbolo.',
+    'Os símbolos agora são redesenhados em traço limpo, em vez de recortados da foto.',
+    'Idiomas já salvos continuam com o recorte antigo: envie a imagem de novo para redesenhar.',
+    'Letras escritas à mão ou muito enfeitadas podem não ser lidas. Confira sempre a prévia.',
+  ] },
   { version: '0.46.1', date: '2026-12-31', title: 'Acentos nos alfabetos', changes: [
     'Os acentos e o ç aparecem junto dos sinais, em qualquer alfabeto. Antes, sumiam.',
     'Se a sua imagem tiver um sinal próprio para uma letra acentuada, escreva a letra na prévia e ele é usado.',
