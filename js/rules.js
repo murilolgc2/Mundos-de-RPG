@@ -205,8 +205,6 @@ export const canTransform = (entry, byId) => formCount(entry, byId) > 1;
 export const STATS = [['forca', 'Força'], ['velocidade', 'Velocidade'], ['inteligencia', 'Inteligência'], ['resistencia', 'Resistência'], ['magia', 'Magia']];
 export const LEVELS = ['Nenhuma', 'Baixo', 'Comum', 'Bom', 'Muito Bom', 'Insano', 'Excepcional', 'Extraordinário', 'Heroico', 'Épico', 'Lendário'];
 export const MAX_LEVEL = LEVELS.length - 1;
-// A raça nasce no máximo em Insano; o que passa disso vem de treino ou de outra forma.
-export const BASE_LEVELS = LEVELS.slice(0, 6);
 export const boosted = (now, plus) => (plus ? Math.min(MAX_LEVEL, (now ?? 0) + plus) : now);
 export const bonusText = (bonus = {}) => STATS.filter(([k]) => bonus[k]).map(([k, label]) => `${label} +${bonus[k]}`).join(', ');
 export const levelText = (n) => (n === null ? '—' : `[${n}] ${LEVELS[n]}`);
@@ -221,17 +219,39 @@ function raceValue(id, byId, key, seen = new Set()) {
 }
 const raceValues = (entry, byId, key) => [entry.race_id, entry.sheet?.raca2_id].map((id) => raceValue(id, byId, key)).filter((n) => n !== null);
 
-// Para cada status, o base recebido da raça (no híbrido, o melhor das duas) e o estágio atual.
+// Status base: a sub-raça tem os mesmos da original; a evolução só soma em cima dos da original.
+function statValue(id, byId, stat, seen = new Set()) {
+  const race = byId[id];
+  if (!race || seen.has(id)) return null;
+  seen.add(id);
+  const { origem_tipo: kind, origem_id: origin } = race.sheet ?? {};
+  const own = filled(race.sheet?.[`st_${stat}`]) ? Number(race.sheet[`st_${stat}`]) : null;
+  if (!origin || (kind !== 'evolucao' && kind !== 'subdivisao')) return own;
+  const base = statValue(origin, byId, stat, seen);
+  if (kind === 'subdivisao') return base;
+  const plus = race.sheet[`ev_${stat}`];
+  if (filled(plus)) return Math.min(MAX_LEVEL, (base ?? 0) + Number(plus));
+  // Evolução preenchida antes desta regra: o valor antigo só vale se for maior que o da original.
+  return own === null ? base : Math.max(own, base ?? 0);
+}
+// Híbrido: valores diferentes dão a média sem quebrados; iguais dão a média mais a mediana.
+export function hybridStat(a, b) {
+  if (a === null) return b;
+  if (b === null) return a;
+  return a === b ? Math.min(MAX_LEVEL, a + a) : Math.floor((a + b) / 2);
+}
+
+// Para cada status, o base recebido da raça e o estágio atual.
 export function statsOf(entry, byId) {
   return Object.fromEntries(STATS.map(([key]) => {
-    const all = raceValues(entry, byId, `st_${key}`);
-    const base = all.length ? Math.max(...all) : null;
+    const [a, b] = [entry.race_id, entry.sheet?.raca2_id].map((id) => statValue(id, byId, key));
+    const base = hybridStat(a, b);
     const own = entry.sheet?.[`at_${key}`];
     return [key, { base, now: filled(own) ? Number(own) : base }];
   }));
 }
 
-export const raceStats = (id, byId) => Object.fromEntries(STATS.map(([key]) => [key, raceValue(id, byId, `st_${key}`)]));
+export const raceStats = (id, byId) => Object.fromEntries(STATS.map(([key]) => [key, statValue(id, byId, key)]));
 
 const span = (mins, maxes) => ({ min: mins.length ? Math.min(...mins) : null, max: maxes.length ? Math.max(...maxes) : null });
 export const heightRange = (entry, byId) => span(raceValues(entry, byId, 'altura_min'), raceValues(entry, byId, 'altura_max'));

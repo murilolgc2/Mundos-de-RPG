@@ -1,26 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted , raceBonus, visibleForms } from '../js/rules.js';
+import { statsOf, heightRange, formRange, heightProblem, heightText, levelText, formBonus, boosted , raceBonus, visibleForms, hybridStat } from '../js/rules.js';
 
 const race = (id, sheet) => [id, { id, sheet }];
 const byId = Object.fromEntries([
   race('orc', { st_forca: '4', st_magia: '0', altura_min: '180', altura_max: '230', transforma: '1', forma_altura_min: '300', forma_altura_max: '400' }),
   race('elfo', { st_forca: '2', st_magia: '5', st_velocidade: '3', altura_min: '160', altura_max: '200' }),
-  race('anciao', { origem_id: 'elfo', origem_tipo: 'evolucao', st_forca: '1' }),
+  race('anciao', { origem_id: 'elfo', origem_tipo: 'evolucao', ev_forca: '1', ev_magia: '9' }),
+  race('neve', { origem_id: 'elfo', origem_tipo: 'subdivisao', st_forca: '9' }),
+  race('antiga', { origem_id: 'elfo', origem_tipo: 'evolucao', st_forca: '1', st_magia: '8' }),
   race('livre', {}),
 ]);
 
-test('o base vem da raça; o híbrido fica com o melhor das duas; o atual começa no base', () => {
+test('o base vem da raça; o híbrido tira a média inteira; o atual começa no base', () => {
   const s = statsOf({ race_id: 'orc', sheet: { raca2_id: 'elfo', at_magia: '0', at_resistencia: '3' } }, byId);
-  assert.deepEqual(s.forca, { base: 4, now: 4 });
+  assert.deepEqual(s.forca, { base: 3, now: 3 });
   assert.deepEqual(s.velocidade, { base: 3, now: 3 });
-  assert.deepEqual(s.magia, { base: 5, now: 0 });
+  assert.deepEqual(s.magia, { base: 2, now: 0 });
   assert.deepEqual(s.resistencia, { base: null, now: 3 });
   assert.deepEqual(s.inteligencia, { base: null, now: null });
 });
-test('evolução e subdivisão herdam da raça de cima o que não definem', () => {
+test('a evolução soma em cima da original e a sub-raça repete os status dela', () => {
   const s = statsOf({ race_id: 'anciao' }, byId);
-  assert.deepEqual([s.forca.base, s.magia.base], [1, 5]);
+  assert.deepEqual([s.forca.base, s.magia.base, s.velocidade.base], [3, 10, 3]);
+  const sub = statsOf({ race_id: 'neve' }, byId);
+  assert.deepEqual([sub.forca.base, sub.magia.base], [2, 5]);
+  const old = statsOf({ race_id: 'antiga' }, byId);
+  assert.deepEqual([old.forca.base, old.magia.base], [2, 8]);
   assert.deepEqual(heightRange({ race_id: 'anciao' }, byId), { min: 160, max: 200 });
 });
 test('altura limitada pela raça, somando as duas do híbrido', () => {
@@ -89,4 +95,8 @@ test('jogador só vê as formas que o mestre liberou', () => {
   assert.deepEqual(visibleForms({ ...who, race_id: 'h' }, byId, 4, false), [0]);
   // Raça oculta do jogador: vale o que o mestre liberou.
   assert.deepEqual(visibleForms({ race_id: 'x', sheet: { formas_liberadas: ['2'] } }, byId, 1, false), [0, 2]);
+});
+
+test('híbrido: diferentes viram média inteira, iguais somam média e mediana até 10', () => {
+  assert.deepEqual([[4, 1], [3, 3], [7, 7], [0, 0], [null, 4], [null, null]].map(([a, b]) => hybridStat(a, b)), [2, 6, 10, 0, 4, null]);
 });

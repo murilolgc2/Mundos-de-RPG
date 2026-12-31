@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.44.0', date: '2026-12-30', title: 'Status das raças e do híbrido', changes: [
+    'O status base da raça vai até 10.',
+    'A evolução só soma em cima da raça original; a sub-raça tem os mesmos status dela.',
+    'No híbrido, valores diferentes dão a média sem quebrados; iguais somam a média e a mediana, até 10.'] },
   { version: '0.43.0', date: '2026-12-30', title: 'Formas só pela raça e liberadas pelo mestre', changes: [
     'Só se transforma quem tem isso pela raça.',
     'Cada forma fica oculta dos jogadores até o mestre tocar em “Mostrar aos jogadores”.',

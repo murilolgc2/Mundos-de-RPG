@@ -5,7 +5,7 @@ import { fullName, paintNames } from './names.js';
 import { editLinks, equipment, editEquipment, editForms, editAccess, raceTree, chooseOrigin } from './extras.js';
 import { sheetHtml, editSheet, chooseAbilities } from './sheet.js';
 import { genealogy, editFamily } from './tree.js';
-import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, canUseForms, visibleForms, raceForms, MAX_FORMS, STATS, LEVELS, MAX_BONUS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, BASE_LEVELS, mayInherit } from './rules.js';
+import { SEXES, PEOPLE, SYSTEMS, leadership, systemLabel, leaderProblem, raceAbilities, bornInto, groupState, elementRule, canTransform, formCount, canUseForms, visibleForms, raceForms, MAX_FORMS, STATS, LEVELS, MAX_BONUS, levelText, heightRange, formRange, rangeText, raceStats, formBonus, raceBonus, bonusText, mayInherit } from './rules.js';
 import { openDialog, tidy } from './dialog.js';
 import { learnedHtml } from './powers.js';
 import { vitalsHtml, editVitals, saveError, saveEntry } from './vitals.js';
@@ -542,13 +542,15 @@ const raceFields = (data = {}, races = [], selfId, elements = []) => `${originFi
   </div>
   <label>Altura mínima (cm)<input name="altura_min" type="number" min="1" step="1" value="${esc(data.altura_min)}"></label>
   <label>Altura máxima (cm)<input name="altura_max" type="number" min="1" step="1" value="${esc(data.altura_max)}"></label>
-  <fieldset><legend>Status base</legend>${STATS.map(([key, label]) => `<label>${label}<select name="st_${key}"><option value="">Não definido</option>${BASE_LEVELS.map((_, i) => `<option value="${i}" ${String(i) === String(data[`st_${key}`] ?? '') ? 'selected' : ''}>${levelText(i)}</option>`).join('')}</select></label>`).join('')}</fieldset>
+  <p class="muted" data-status-same hidden>A sub-raça tem os mesmos status da raça original.</p>
+  <fieldset data-status-plus hidden><legend>Status que a evolução soma à original</legend>${STATS.map(([key, label]) => `<label>${label}<select name="ev_${key}">${['', ...LEVELS.slice(1)].map((_, i) => `<option value="${i || ''}" ${String(i || '') === String(data[`ev_${key}`] ?? '') ? 'selected' : ''}>${i ? `+${i}` : 'Sem aumento'}</option>`).join('')}</select></label>`).join('')}</fieldset>
+  <fieldset data-status-own><legend>Status base</legend>${STATS.map(([key, label]) => `<label>${label}<select name="st_${key}"><option value="">Não definido</option>${LEVELS.map((_, i) => `<option value="${i}" ${String(i) === String(data[`st_${key}`] ?? '') ? 'selected' : ''}>${levelText(i)}</option>`).join('')}</select></label>`).join('')}</fieldset>
   <label class="check"><input type="checkbox" name="imortal" ${data.imortal === '1' ? 'checked' : ''}> Imortal por idade (∞)</label>
   <p><strong>Sexos desta raça</strong> <small class="muted">Nenhum marcado libera todos.</small></p>
   ${SEX_GROUPS.map(([v, t]) => `<label class="check"><input type="checkbox" name="sexos" value="${v}" ${v.split(',').some((s) => (data.sexos ?? []).includes(s)) ? 'checked' : ''}> ${t}</label>`).join('')}
   ${elementFields(data, elements)}</fieldset>`;
 
-const RACE_NUMBERS = ['altura_min', 'altura_max', 'forma_altura_min', 'forma_altura_max', ...STATS.map(([k]) => `st_${k}`), ...STATS.map(([k]) => `bn_${k}`)];
+const RACE_NUMBERS = ['altura_min', 'altura_max', 'forma_altura_min', 'forma_altura_max', ...STATS.map(([k]) => `st_${k}`), ...STATS.map(([k]) => `bn_${k}`), ...STATS.map(([k]) => `ev_${k}`)];
 const bonusSelect = (name, label, current) => `<label>${label}<select name="${name}"><option value="">Sem bônus</option>${LEVELS.slice(1, MAX_BONUS + 1).map((_, i) => `<option value="${i + 1}" ${String(i + 1) === String(Math.min(Number(current), MAX_BONUS) || '') ? 'selected' : ''}>+${i + 1}</option>`).join('')}</select></label>`;
 // Mínimo e máximo de altura precisam ser inteiros e estar na ordem.
 const backwards = (el, low, high) => {
@@ -704,6 +706,18 @@ function form(root, refresh, { table, row, title, defaults, owner, selects, dele
   const el = dialog.querySelector('form');
   const crop = bindCrop(el, image, row?.crop);
   arrange?.(el);
+  // Cada tipo de raça mostra os campos de status que valem para ela.
+  const raceKind = el.querySelector('[name=origem_tipo]');
+  if (raceKind && el.querySelector('[data-status-own]')) {
+    const pick = () => {
+      const kind = raceKind.value;
+      el.querySelector('[data-status-own]').hidden = !!kind;
+      el.querySelector('[data-status-plus]').hidden = kind !== 'evolucao';
+      el.querySelector('[data-status-same]').hidden = kind !== 'subdivisao';
+    };
+    raceKind.addEventListener('change', pick);
+    pick();
+  }
   const morphRules = el.querySelector('[data-morph-rules]');
   if (morphRules) {
     const sync = () => { morphRules.hidden = !el.elements.transforma.checked; };
