@@ -11,6 +11,7 @@ export function inkOf(rgba, width, height) {
   const total = hist.reduce((s, n, v) => s + n * v, 0);
   let best = 0;
   let cut = 127;
+  let first = 127;
   let count = 0;
   let sum = 0;
   for (let t = 0; t < 255; t++) {
@@ -19,7 +20,8 @@ export function inkOf(rgba, width, height) {
     if (!count || count === gray.length) continue;
     const gap = sum / count - (total - sum) / (gray.length - count);
     const score = count * (gray.length - count) * gap * gap;
-    if (score > best) { best = score; cut = t; }
+    // Numa imagem de dois tons muitos limiares empatam: vale o do meio, longe das duas cores.
+    if (score > best) { best = score; first = t; cut = t; } else if (score === best) cut = (first + t) >> 1;
   }
   const darkCount = hist.slice(0, cut + 1).reduce((a, b) => a + b, 0);
   const dark = darkCount > gray.length / 2; // fundo escuro

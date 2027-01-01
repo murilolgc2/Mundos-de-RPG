@@ -1,5 +1,5 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
-import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, fit, COMUM, RUNES } from './alphabets.js';
+import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, fit, pieces, foreign, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
 
 let world = null; // { byName, knows, all }
@@ -37,25 +37,35 @@ function glyphs(phrase, lang) {
   // Os números podem ser os próprios ou os de um sistema numérico à parte.
   const other = world.byId[sheet.numeros_id];
   const [numbers, owner] = other?.sheet?.atlas_num ? [other.sheet.atlas_num, other.id] : [sheet.atlas_num, lang?.id];
-  const onlyNumbers = !sheet.atlas && !!sheet.atlas_num;
+  const onlyNumbers = !sheet.atlas && !sheet.atlas_mai && !sheet.atlas_uni && !sheet.atlas_fora && !!sheet.atlas_num;
+  const multi = (a) => Object.keys(a?.at ?? {}).filter((k) => k.length > 1);
+  // Só serve o conjunto que tem a própria letra: o que não foi registrado é ignorado.
+  const holds = (a, char) => !!a && (char.toLowerCase() in a.at || (char.length === 1 && char.normalize('NFD')[0].toLowerCase() in a.at));
   // Os números emprestados usam o tamanho deste idioma; sem ele, o do sistema de origem.
   const size = { l: sizeOf(sheet.tam), n: sizeOf(sheet.tam_num ?? other?.sheet?.tam_num) };
   const rune = (char) => RUNES[glyphKey(char, (c) => c in RUNES)] ?? '᛫';
-  for (const word of phrase.split(/(\s+)/)) {
+  for (const part of foreign(phrase)) {
+  // As palavras de fora têm sinais próprios; sem eles, valem os do idioma.
+  const apart = part.out ? sheet.atlas_fora : null;
+  const unions = multi(apart ?? sheet.atlas_uni);
+  for (const word of part.text.split(/(\s+)/)) {
     if (!word.trim()) { out.append(word); continue; }
     const box = document.createElement('span');
     box.className = 'word';
     // Um número seguido é lido inteiro, para usar os sinais de 10, 100, 1000 e 10000.
-    for (const token of word.match(/\d{1,3}(?:\.\d{3})+(?!\d)|\d+|[\s\S]/gu)) {
+    for (const token of pieces(word, unions)) {
     const built = /^\d/.test(token) && numbers?.at ? numerals(token, (k) => k in numbers.at) : null;
     // Número que o sistema não sabe escrever fica como está.
     if (!built && /^\d.+/.test(token) && numbers?.at) { box.append(token); continue; }
-    for (const char of built ?? token) {
+    // Uma união de letras é um sinal só.
+    for (const char of built ?? (unions.includes(token.toLowerCase()) ? [token] : token)) {
       const digit = /^\d+$/.test(char);
       if (!digit && !/\p{L}/u.test(char)) { box.append(char); continue; }
-      const atlas = digit ? numbers : sheet.atlas;
+      const low = char.toLowerCase();
+      const capital = char !== low && holds(sheet.atlas_mai, char) ? sheet.atlas_mai : null;
+      const atlas = digit ? numbers : char.length > 1 ? apart ?? sheet.atlas_uni : holds(apart, char) ? apart : capital ?? sheet.atlas;
       // A imagem pode ter um sinal próprio para a letra acentuada; senão, o acento é desenhado.
-      const own = atlas && char.toLowerCase() in atlas.at ? char.toLowerCase() : null;
+      const own = atlas && low in atlas.at ? low : null;
       const key = own ?? (atlas && glyphKey(char, (c) => c in atlas.at));
       const accent = own || digit ? null : accentOf(char);
       // A variável permite ver o tamanho mudar enquanto é ajustado.
@@ -82,6 +92,7 @@ function glyphs(phrase, lang) {
     }
     out.append(box);
   }
+  }
   return out;
 }
 
@@ -92,9 +103,10 @@ function draw(part) {
   // A classe no-tongue impede que este texto seja lido de novo, sem parar.
   if (!lang && world.all) return Object.assign(document.createElement('span'), { className: 'no-tongue', textContent: part.raw });
   const read = !!lang && (world.all || world.knows.has(lang.id));
+  const plain = foreign(part.phrase).map((p) => p.text).join('');
   const span = document.createElement('span');
   span.className = `tongue${read ? ' read' : ''}`;
-  if (read) { span.tabIndex = 0; span.dataset.read = part.phrase; span.setAttribute('aria-label', `${lang.name}: ${part.phrase}`); }
+  if (read) { span.tabIndex = 0; span.dataset.read = plain; span.setAttribute('aria-label', `${lang.name}: ${plain}`); }
   else { span.title = 'Idioma desconhecido'; span.setAttribute('aria-label', 'Texto num idioma desconhecido'); }
   span.append(glyphs(part.phrase, lang));
   return span;
@@ -107,7 +119,7 @@ function paint(node) {
   if (parts.every((p) => typeof p === 'string')) return;
   // Numa lista de escolha só cabe texto.
   if (parent.closest('option') || parent.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
-    node.data = parts.map((p) => (typeof p === 'string' ? p : world.all || world.knows.has(world.byName.get(fold(p.lang))?.id) ? p.phrase : `(${p.lang})`)).join('');
+    node.data = parts.map((p) => (typeof p === 'string' ? p : world.all || world.knows.has(world.byName.get(fold(p.lang))?.id) ? foreign(p.phrase).map((f) => f.text).join('') : `(${p.lang})`)).join('');
     return;
   }
   node.replaceWith(...parts.map((p) => (typeof p === 'string' ? p : draw(p))));

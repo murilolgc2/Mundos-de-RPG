@@ -5,24 +5,38 @@ import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
 import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, mergeSigns, matchingTall, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
-import { shape, match, byLabels } from './labels.js';
+import { shape, match, byLabels, byCaptions } from './labels.js';
 import { trace } from './trace.js';
 
 const HEIGHT = 200;
 const MAX_WIDTH = 1600;
-const MODES = { letras: { sequence: LETTERS, atlas: 'atlas', title: 'Letras' }, numeros: { sequence: NUMBERS, atlas: 'atlas_num', title: 'Números' } };
+// fits diz o que cada campo aceita; free é o campo em que não há ordem a seguir.
+const LETTER = { sequence: LETTERS, size: 1, fits: /^\p{L}$/u, ask: 'Use uma letra de A a Z.' };
+const MODES = {
+  letras: { ...LETTER, atlas: 'atlas', title: 'Letras' },
+  maiusculas: { ...LETTER, atlas: 'atlas_mai', title: 'Letras maiúsculas', hint: 'Usadas onde o texto tem maiúscula. Sem elas, vale a letra comum.' },
+  numeros: { sequence: NUMBERS, atlas: 'atlas_num', title: 'Números', size: 5, fits: /^(0|[1-9]\d{0,4})$/, ask: 'Use um número de 0 a 99999.' },
+  unioes: { free: true, atlas: 'atlas_uni', title: 'Uniões de letras', size: 12, fits: /^\p{L}{2,12}$/u, ask: 'Use de 2 a 12 letras, sem espaço.', hint: 'Um sinal para duas ou mais letras: sílabas, palavras ou letras juntas.' },
+  fora: { free: true, atlas: 'atlas_fora', title: 'Palavras de fora', size: 12, fits: /^\p{L}{1,12}$/u, ask: 'Use de 1 a 12 letras, sem espaço.', hint: 'Sinais só para o que vem de outro idioma, como o katakana no japonês. No texto, ponha a palavra entre *asteriscos*.' },
+};
 
 export function alphabetHtml(entry, ctx) {
   const s = entry.sheet ?? {};
   const numbers = ctx.byId[s.numeros_id];
   const speakers = ctx.entries.filter((e) => PEOPLE.includes(e.kind) && knownTongues(e, ctx.byId).includes(entry.id));
   const races = ctx.entries.filter((e) => e.kind === 'racas' && e.sheet?.idioma_id === entry.id);
-  const ready = s.atlas || s.atlas_num;
+  const ready = s.atlas || s.atlas_mai || s.atlas_num || s.atlas_uni || s.atlas_fora;
+  const keys = (a) => Object.keys(a?.at ?? {});
+  const extra = [
+    ['Maiúsculas', keys(s.atlas_mai).sort().join(' ').toUpperCase(), (t) => t],
+    ['Uniões', keys(s.atlas_uni).join(' '), (t) => t],
+    ['Palavras de fora (escreva entre asteriscos)', keys(s.atlas_fora).join(' '), (t) => `*${t}*`],
+  ].filter(([, text]) => text).map(([title, text, wrap]) => `<p><strong><em>${title}:</em></strong></p><p class="specimen">=${esc(entry.name)}: ${wrap(esc(text))}=</p>`).join('');
   return `<h2>Sinais</h2>
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
-    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>`
-    : '<p class="muted">Envie a imagem das letras ou dos números para começar a escrever.</p>'}
-    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar letras ou números</button>${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
+    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>${extra}`
+    : '<p class="muted">Envie uma imagem de letras, números ou sílabas para começar a escrever.</p>'}
+    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar sinais</button>${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
     ${speakers.length ? `<p><strong><em>Quem conhece:</em></strong> ${speakers.map(ctx.link).join(', ')}</p>` : ''}`;
 }
@@ -82,7 +96,7 @@ export function printed() {
   return print;
 }
 // Os sinais de uma imagem nova, achados pelas legendas em letra comum. Sem legenda, null.
-export function captioned({ canvas }, sequence) {
+export function captioned({ canvas }, sequence, free = false) {
   // Legendas costumam ser miúdas: a leitura é feita numa cópia ampliada.
   const grow = Math.max(1, 1600 / canvas.width);
   const big = Object.assign(document.createElement('canvas'), { width: Math.round(canvas.width * grow), height: Math.round(canvas.height * grow) });
@@ -91,18 +105,22 @@ export function captioned({ canvas }, sequence) {
   ctx.drawImage(canvas, 0, 0, big.width, big.height);
   const { mask } = inkOf(ctx.getImageData(0, 0, big.width, big.height).data, big.width, big.height);
   const items = blobs(mask, big.width, big.height).map((box) => ({ box, ...match(shape(mask, big.width, box), printed()) }));
-  const found = byLabels(items, sequence, (boxes) => arrange(boxes).flat());
+  const join = (boxes) => arrange(boxes).flat();
+  const found = free ? byCaptions(items, join) : byLabels(items, sequence, join);
   if (!found) return null;
   const back = (i) => ({ ...i, box: i.box.map((v) => v / grow) });
   return { side: found.side, symbols: found.symbols.map(back), rest: found.rest.map(back) };
 }
 
 // Os sinais de uma imagem, em linhas, cada um com o que o site acha que é.
-function read(image, mode) {
-  const { sequence } = MODES[mode];
+function read(image, mode, single = false) {
+  const { free } = MODES[mode];
+  const sequence = free ? LETTERS : MODES[mode].sequence;
   const { canvas, data } = image;
+  // Um sinal só: vale tudo o que estiver desenhado na imagem.
+  if (single) return alone(image);
   const key = identify(canvas.width, canvas.height, blocksOf(image));
-  const known = IMAGE_TEMPLATES[key];
+  const known = mode === 'unioes' ? null : IMAGE_TEMPLATES[key];
   if (known) {
     const scale = canvas.width / known.size[0];
     const items = [...sequence].filter((c) => known.letters[c]).map((c) => {
@@ -120,11 +138,11 @@ function read(image, mode) {
       };
       return { known: true, ink, lines: [{ use: true, items }] };
     }
-    throw new Error(mode === 'letras' ? 'Essa imagem só tem números: envie no campo dos números.' : 'Essa imagem não tem números.');
+    throw new Error(mode !== 'numeros' ? 'Essa imagem só tem números: envie no campo dos números.' : 'Essa imagem não tem números.');
   }
   const found = detect(data, canvas.width, canvas.height);
   if (!found.lines.length) throw new Error('Não achei sinais nessa imagem.');
-  const read = captioned(image, sequence);
+  const read = captioned(image, sequence, free);
   const ink = (d, i) => {
     const light = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
     return 0.5 + (found.dark ? light - found.cut : found.cut - light) / 60;
@@ -132,7 +150,7 @@ function read(image, mode) {
   if (read) {
     // O texto comum fica de fora: só os símbolos entram na prévia.
     const items = read.symbols.map((i) => ({ char: i.char, box: i.box }));
-    return { known: true, labelled: true, ink, lines: [{ use: true, items }], rest: read.rest.map((i) => ({ char: '', box: i.box })) };
+    return { known: true, free, labelled: true, ink, lines: [{ use: true, items }], rest: read.rest.map((i) => ({ char: '', box: i.box })) };
   }
   const lines = found.lines.map((line) => {
     // A mesma altura na linha toda mantém a base das letras.
@@ -140,7 +158,24 @@ function read(image, mode) {
     const bottom = Math.max(...line.items.map((b) => b[3]));
     return { use: line.use, items: line.items.map((b) => ({ char: '', box: [b[0], top, b[2], bottom] })) };
   });
-  return { known: false, ink, lines };
+  // Sem ordem a seguir, uma linha de um sinal só também vale.
+  if (free && !lines.some((l) => l.use)) lines.forEach((l) => { l.use = true; });
+  return { known: false, free, ink, lines };
+}
+function alone({ canvas, data }) {
+  const { mask, dark, cut } = inkOf(data, canvas.width, canvas.height);
+  let [x0, y0, x1, y1] = [canvas.width, canvas.height, 0, 0];
+  mask.forEach((on, i) => {
+    if (!on) return;
+    const [x, y] = [i % canvas.width, Math.floor(i / canvas.width)];
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
+  });
+  if (x1 <= x0) throw new Error('Não achei sinais nessa imagem.');
+  const ink = (d, i) => {
+    const light = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+    return 0.5 + (dark ? light - cut : cut - light) / 60;
+  };
+  return { known: true, free: true, single: true, ink, lines: [{ use: true, items: [{ char: '', box: [x0, y0, x1, y1] }] }] };
 }
 // Dá a cada sinal das linhas marcadas a letra seguinte, na ordem de leitura.
 function number(result, sequence) {
@@ -173,9 +208,9 @@ function draw(image, result, box, tallest) {
   const units = Math.round(1000 * share * sign.height / HEIGHT);
   return { d: trace(sign.ink, sign.width, sign.height, units), w: Math.round(sign.width * units / sign.height), h: units };
 }
-function drawingsOf(image, result, old) {
+function drawingsOf(image, result, old, fits) {
   // Se a mesma letra aparece duas vezes (maiúsculas em cima, minúsculas embaixo), vale a última.
-  const chosen = new Map(result.lines.filter((l) => l.use).flatMap((l) => l.items).filter((i) => i.char).map((i) => [i.char, i.box]));
+  const chosen = new Map(result.lines.filter((l) => l.use).flatMap((l) => l.items).filter((i) => i.char && (!fits || fits.test(i.char))).map((i) => [i.char, i.box]));
   if (!chosen.size) return null;
   // A medida é um sinal alto comum: um só sinal enorme não pode encolher todos os outros.
   const heights = [...chosen.values()].map((b) => b[3] - b[1]).sort((a, b) => a - b);
@@ -192,11 +227,13 @@ function drawingsOf(image, result, old) {
 const sign = (id, item, on, size) => `<div class="cut-sign"><label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="${size}" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label><div data-have></div></div>`;
 // A prévia: cada sinal achado com um campo para dizer o que ele é.
 function preview(box, image, result, mode, current) {
-  const { sequence } = MODES[mode];
-  const size = mode === 'letras' ? 1 : 5;
+  const { size, fits: accepts, ask } = MODES[mode];
+  const sequence = MODES[mode].sequence ?? LETTERS;
   const total = result.lines.filter((l) => l.use).reduce((n, l) => n + l.items.length, 0);
-  const how = result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
-    : result.known ? 'Reconheci esta imagem.' : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
+  const how = result.single ? 'Escreva as letras que este sinal representa.'
+    : result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
+    : result.known ? 'Reconheci esta imagem.' : result.free ? 'Não achei legendas: escreva sob cada sinal as letras dele. Deixe vazio o que não for sinal.'
+    : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
   box.innerHTML = `<p class="muted">${how} Sinais usados: ${total}.</p>
     <p data-have-total></p>
     ${result.lines.map((line, n) => `<fieldset class="cut-line${line.use ? '' : ' off'}">${result.known ? '' : `<label class="check"><input type="checkbox" data-line="${n}" ${line.use ? 'checked' : ''}> Usar esta linha</label>`}
@@ -242,14 +279,13 @@ function preview(box, image, result, mode, current) {
     box.querySelector('[data-have-total]').textContent = old ? `Novos: ${fresh}. Já existem: ${had}. Nos que já existem fica o atual, a não ser que você marque “trocar”.` : '';
   };
   box.mark = mark;
-  box.querySelectorAll('[data-line]').forEach((c) => { c.onchange = () => { result.lines[Number(c.dataset.line)].use = c.checked; number(result, sequence); preview(box, image, result, mode, current); }; });
+  box.querySelectorAll('[data-line]').forEach((c) => { c.onchange = () => { result.lines[Number(c.dataset.line)].use = c.checked; if (!result.free) number(result, sequence); preview(box, image, result, mode, current); }; });
   box.querySelectorAll('[data-char]').forEach((input) => {
     input.onchange = () => {
       const value = input.value.trim().toLowerCase();
       // Uma imagem pode trazer sinais próprios para letras acentuadas.
-      const fits = sequence.includes(value) || (mode === 'letras' ? /^\p{L}$/u : /^(0|[1-9]\d{0,4})$/).test(value);
-      if (value && !fits) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 99999.'); input.value = item(input.dataset.char).char; return; }
-      if (result.known) {
+      if (value && !accepts.test(value)) { toast(ask); input.value = item(input.dataset.char).char; return; }
+      if (result.known || result.free) {
         const chosen = item(input.dataset.char);
         chosen.char = value;
         if (input.dataset.char.startsWith('r.') && value && !result.lines[0].items.includes(chosen)) result.lines[0].items.push(chosen);
@@ -271,12 +307,14 @@ export function editAlphabet(root, entry, entries, done) {
   const found = {};
   const busy = {};
   const field = (mode) => `<fieldset><legend>${MODES[mode].title}</legend>
+    ${MODES[mode].hint ? `<p class="muted no-tongue">${MODES[mode].hint}</p>` : ''}
     <label>Imagem ${s[MODES[mode].atlas] ? '(os sinais dela se juntam aos atuais)' : ''}<input type="file" data-file="${mode}" accept="image/png,image/jpeg,image/webp"></label>
+    <label class="check"><input type="checkbox" data-single="${mode}"> A imagem é um sinal só</label>
     ${s[MODES[mode].atlas] ? `<label class="check"><input type="checkbox" name="apagar_${mode}"> Apagar os sinais atuais</label>` : ''}
     <div data-preview="${mode}"></div></fieldset>`;
   const dialog = openDialog(root, `<form><h2>Sinais de <span class="no-tongue">${esc(entry.name)}</span></h2>
-    <p class="muted">Envie só o que este idioma tem: letras, números ou os dois.</p>
-    ${field('letras')}${field('numeros')}
+    <p class="muted">Envie só o que este idioma tem. Nenhum campo é obrigatório, e o que ficar vazio é ignorado.</p>
+    ${Object.keys(MODES).map(field).join('')}
     ${systems.length ? `<label>Ou usar os números de<select name="numeros_id"><option value="">Nenhum outro</option>${systems.map((e) => `<option value="${e.id}" ${e.id === s.numeros_id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>` : ''}
     <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
     await Promise.all(Object.values(busy));
@@ -285,7 +323,7 @@ export function editAlphabet(root, entry, entries, done) {
       if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
       if (!found[mode]) continue;
       const { image, result } = found[mode];
-      const cut = drawingsOf(image, result, next[atlas]);
+      const cut = drawingsOf(image, result, next[atlas], MODES[mode].fits);
       if (!cut) { toast(`Diga ao menos um sinal em ${title.toLowerCase()}.`); return false; }
       const replace = new Set(result.lines.flatMap((l) => l.items).filter((i) => i.replace).map((i) => i.char));
       next[atlas] = mergeSigns(next[atlas], cut, replace);
@@ -302,6 +340,7 @@ export function editAlphabet(root, entry, entries, done) {
     return true;
   });
   dialog.querySelectorAll('[name^=apagar_]').forEach((c) => { c.onchange = () => dialog.querySelector(`[data-preview=${c.name.slice(7)}]`).mark?.(); });
+  dialog.querySelectorAll('[data-single]').forEach((c) => { c.onchange = () => dialog.querySelector(`[data-file=${c.dataset.single}]`).onchange(); });
   dialog.querySelectorAll('[data-file]').forEach((input) => {
     input.onchange = () => {
       const mode = input.dataset.file;
@@ -311,8 +350,8 @@ export function editAlphabet(root, entry, entries, done) {
       const file = input.files[0];
       if (!file) return;
       busy[mode] = open(file).then((image) => {
-        const result = read(image, mode);
-        if (!result.known) number(result, MODES[mode].sequence);
+        const result = read(image, mode, !!dialog.querySelector(`[data-single=${mode}]`)?.checked);
+        if (!result.known && !result.free) number(result, MODES[mode].sequence);
         found[mode] = { image, result };
         // Marcado para apagar, não há atual com que comparar.
         preview(box, image, result, mode, () => (dialog.querySelector(`[name=apagar_${mode}]`)?.checked ? null : s[MODES[mode].atlas]));
@@ -326,7 +365,7 @@ export function editSizes(root, entry, entries, done) {
   const s = entry.sheet ?? {};
   const other = entries.find((e) => e.id === s.numeros_id);
   const parts = [
-    s.atlas && { part: 'l', key: 'tam', title: 'Letras', value: s.tam, sample: 'abcdefgh' },
+    (s.atlas || s.atlas_mai || s.atlas_uni || s.atlas_fora) && { part: 'l', key: 'tam', title: 'Letras', value: s.tam, sample: s.atlas || s.atlas_mai ? 'Abcdefgh' : Object.keys((s.atlas_uni ?? s.atlas_fora).at).slice(0, 5).join(' ') },
     (s.atlas_num || other?.sheet?.atlas_num) && { part: 'n', key: 'tam_num', title: 'Números', value: s.tam_num ?? other?.sheet?.tam_num, sample: '0 1 2 3 4 5' },
   ].filter(Boolean);
   const dialog = openDialog(root, `<form><h2>Tamanho de <span class="no-tongue">${esc(entry.name)}</span></h2>

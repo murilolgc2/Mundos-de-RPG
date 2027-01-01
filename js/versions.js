@@ -1,5 +1,11 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.55.0', date: '2027-01-01', title: 'Maiúsculas, uniões de letras e palavras de fora', changes: [
+    'O idioma aceita um conjunto próprio de letras maiúsculas.',
+    'Aceita sinais para 2 ou mais letras juntas: sílabas, palavras ou ligaduras.',
+    'Há um campo para palavras de outro idioma; no texto, ponha essas palavras entre *asteriscos*.',
+    'O que não estiver registrado é ignorado, e vale a letra comum do idioma.',
+  ] },
   { version: '0.53.0', date: '2027-01-01', title: 'Juntar sinais ao idioma', changes: [
     'Enviar uma imagem sem marcar Apagar mantém os sinais atuais e adiciona os novos.',
     'A prévia diz se cada sinal é novo ou se já existe; nos que já existem dá para escolher trocar.',

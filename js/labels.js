@@ -164,3 +164,47 @@ function attempt(items, sequence, merge, [low, high]) {
   const symbols = [...taken].map(([item, { char }]) => ({ box: item.box, char })).sort((a, b) => sequence.indexOf(a.char) - sequence.indexOf(b.char));
   return { side: best.name, symbols, rest: others.filter((o) => !taken.has(o)) };
 }
+
+// Legendas de uma ou mais letras (“ka”, “shi”): junta as vizinhas e liga cada uma ao símbolo mais perto.
+export function byCaptions(items, merge = (boxes) => boxes) {
+  const readable = items.filter((i) => /^[a-z]$/i.test(i.char) && i.score >= 0.75);
+  if (readable.length < 2) return null;
+  const usual = median(readable.map((i) => height(i.box)));
+  // O pingo do “i” e do “j” é uma mancha à parte: sem ele, o “i” seria lido como “l”.
+  const dots = new Set();
+  const letters = readable.filter((i) => height(i.box) >= usual * 0.5 && height(i.box) <= usual * 1.6).map((one) => {
+    const dot = items.find((d) => d !== one && height(d.box) < usual * 0.35 && d.box[2] - d.box[0] < usual * 0.35
+      && d.box[0] < one.box[2] + 2 && d.box[2] > one.box[0] - 2 && d.box[3] <= one.box[1] && one.box[1] - d.box[3] < usual * 0.4);
+    if (!dot || !'ijl1'.includes(one.char.toLowerCase())) return one;
+    dots.add(dot);
+    return { ...one, was: one, char: one.char.toLowerCase() === 'j' ? 'j' : 'i', box: [one.box[0], dot.box[1], one.box[2], one.box[3]] };
+  });
+  const words = [];
+  for (const one of [...letters].sort((a, b) => a.box[0] - b.box[0])) {
+    const word = words.find((w) => Math.abs(middle(w.box)[1] - middle(one.box)[1]) < usual * 0.5 && one.box[0] - w.box[2] >= -2 && one.box[0] - w.box[2] < usual * 0.45);
+    if (!word) { words.push({ box: one.box, text: one.char.toLowerCase() }); continue; }
+    word.text += one.char.toLowerCase();
+    word.box = [word.box[0], Math.min(word.box[1], one.box[1]), one.box[2], Math.max(word.box[3], one.box[3])];
+  }
+  const used = new Set([...letters.map((l) => l.was ?? l), ...dots]);
+  const others = merge(items.filter((i) => !used.has(i)).map((i) => i.box)).filter((b) => Math.max(height(b), b[2] - b[0]) >= usual * 1.15).map((box) => ({ box }));
+  let best = null;
+  for (const [name, side] of Object.entries(SIDES)) {
+    const pairs = words.map((w) => ({ word: w, near: neighbour(w, others, side) })).filter((p) => p.near);
+    if (!pairs.length) continue;
+    const gaps = pairs.map((p) => p.near.gap);
+    const typical = median(gaps);
+    const spread = median(gaps.map((g) => Math.abs(g - typical)));
+    const score = new Set(pairs.map((p) => p.near.item)).size * 3 - (spread + typical * 0.3) / usual * 3;
+    if (!best || score > best.score) best = { name, score, pairs };
+  }
+  if (!best) return null;
+  const taken = new Map();
+  for (const { word, near } of best.pairs) {
+    const old = taken.get(near.item);
+    if (!old || near.gap < old.gap) taken.set(near.item, { char: word.text, gap: near.gap, at: word.box });
+  }
+  const symbols = [...taken].map(([item, { char, at }]) => ({ box: item.box, char, at }))
+    .sort((a, b) => (Math.abs(a.at[1] - b.at[1]) < usual ? a.at[0] - b.at[0] : a.at[1] - b.at[1])).map(({ box, char }) => ({ box, char }));
+  return { side: best.name, symbols, rest: others.filter((o) => !taken.has(o)) };
+}

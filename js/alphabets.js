@@ -30,6 +30,25 @@ export function matchingTall(chosen, old) {
   return found.length ? found[Math.floor(found.length / 2)] : null;
 }
 
+// Quebra uma palavra em números inteiros, uniões de letras (a maior primeiro) e letras soltas.
+export function pieces(word, unions) {
+  const keys = [...unions].sort((a, b) => b.length - a.length);
+  const number = /\d{1,3}(?:\.\d{3})+(?!\d)|\d+/y;
+  const out = [];
+  for (let i = 0; i < word.length;) {
+    number.lastIndex = i;
+    const union = () => { const k = keys.find((key) => word.slice(i, i + key.length).toLowerCase() === key); return k && word.slice(i, i + k.length); };
+    const found = number.exec(word)?.[0] ?? union() ?? String.fromCodePoint(word.codePointAt(i));
+    out.push(found);
+    i += found.length;
+  }
+  return out;
+}
+// Separa o que está *entre asteriscos*: são as palavras de fora do idioma.
+export function foreign(phrase) {
+  return String(phrase).split(/\*([^*\s](?:[^*]*[^*\s])?)\*/).map((text, i) => ({ text, out: i % 2 === 1 })).filter((p) => p.text);
+}
+
 // Monta um número de até 5 casas com os sinais de dezena, centena e milhar do sistema.
 // Devolve os sinais na ordem, ou null quando o número deve ficar em algarismos comuns.
 // Sem sinal acima de 9, só os números de um algarismo são trocados.
@@ -134,4 +153,4 @@ export function readable(user, people, byId) {
   return new Set(people.filter((p) => p.sheet?.jogador_id === user).flatMap((p) => knownTongues(p, byId)));
 }
 // O que já foi enviado para um idioma.
-export const tongueKind = ({ sheet = {} }) => (sheet.atlas ? 'Alfabeto' : sheet.atlas_num ? 'Sistema numérico' : 'Sem sinais ainda');
+export const tongueKind = ({ sheet = {} }) => (sheet.atlas || sheet.atlas_mai ? 'Alfabeto' : sheet.atlas_uni || sheet.atlas_fora ? 'Sílabas' : sheet.atlas_num ? 'Sistema numérico' : 'Sem sinais ainda');
