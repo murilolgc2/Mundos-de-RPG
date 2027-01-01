@@ -48,3 +48,14 @@ export function convert(qty, index, from, to, systems) {
   if (!mine || !theirs || r === null || !(qty >= 0)) return null;
   return (qty * mine[index].value / mine[0].value) * r * theirs[0].value;
 }
+
+// A bolsa: uma linha por moeda (sistema e posição), somando repetidas e sem as zeradas.
+export function walletRows(sheet = {}) {
+  const total = new Map();
+  for (const { s, c, q } of sheet.carteira ?? []) {
+    if (!s || !(q > 0)) continue;
+    const key = `${s}:${c}`;
+    total.set(key, { s, c, q: (total.get(key)?.q ?? 0) + q });
+  }
+  return [...total.values()];
+}

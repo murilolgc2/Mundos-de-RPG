@@ -1,3 +1,4 @@
+import { walletHtml, editWallet } from './wallet.js';
 import { db } from './supabase.js';
 import { esc, toast, must } from './ui.js';
 import { findSection, rich, groupAbilities, originLabel, TYPED, ABILITY_CATEGORIES, ABILITY_TYPES, TAGS, holds, abilityTree, professionIds, tabOf, HIDDEN, ORIGIN_KINDS, POWERS, GRADES, isPrimordial, clanIds, petIds, clanType, placeTree, placePath, PLACE_TYPES, affiliations, excerpt, summary, GOVERNMENTS, officesFor, officesHeld, originPlace } from './lib.js';
@@ -278,7 +279,8 @@ export async function content(ctx) {
       html = `<div class="head"><a href="${backTo}">‹ ${hiddenTab ? 'Habilidades aprendidas' : label}</a><div class="row end">${top}</div></div>${forms}
         ${entry.hidden ? '<p><span class="tag">Oculta para os jogadores</span></p>' : ''}
         ${stateTag(entry) ? `<p><span class="tag">${stateTag(entry)}</span></p>` : ''}
-        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus, band: highlights ? `<div class="paper">${highlights}</div>` : '' })}
+        ${player ? `${sheetHtml(entry, art, clean, link, titles[entry.id], { name, heading, form, bonus, band: highlights ? `<div class="paper">${highlights}</div>` : '',
+          purse: walletHtml(entry, entries, can.edit(entry)), player: members.find((m) => m.user_id === entry.sheet?.jogador_id)?.name })}
           <article class="paper">${worldHtml(entry, worldCtx)}${prose(entry.description) ? `<h2>Resumo</h2>${prose(entry.description)}` : ''}${offices}${chapters}${events}${traits}</article>`
         : `<article class="paper book"><figure>${art}</figure><h1>${name}</h1>${heading && person ? `<p><em>${esc(heading)}</em></p>` : ''}${section === 'npcs' ? vitalsHtml(entry, byId, titles[entry.id], form, bonus) : ''}${highlights}${section === 'racas' ? raceInfo(entry, byId) : ''}
           <div class="lead">${prose(entry.description) || '<p>Sem descrição ainda.</p>'}</div>${family}${moment}${info}${realm}${worldHtml(entry, worldCtx)}${offices}${where}${chart}${section === 'racas' ? lineage(entry) : ''}${kin}${kit}${chapters}${traits}${group}${affiliates}</article>`}${tree?.html() ?? ''}`;
@@ -434,7 +436,8 @@ export async function content(ctx) {
     if (entry?.kind === 'localizacao') bindMap(root, { entry, pins, entries, canHide: can.seesHidden, done: refresh });
     if (entry) bindWorld(root, entry, worldCtx, refresh);
     click('[data-vitals]', () => editVitals(root, entry, byId, refresh, calendar));
-    click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh, calendar));
+    click('[data-sheet-edit]', () => editSheet(root, entry, entries, refresh, calendar, { members, manager: can.manager }));
+    click('[data-wallet]', () => editWallet(root, entry, entries, refresh));
     click('[data-offices]', () => editOffices(root, entry, entries.filter((e) => PEOPLE.includes(e.kind)), refresh));
     click('[data-choose]', () => chooseAbilities(root, entry, groupAbilities(abilities.filter((a) => person ? !automatic(a) && inherits(a) : a.entry_id !== entry.id), entries), refresh));
     click('[data-choose-origin]', () => {

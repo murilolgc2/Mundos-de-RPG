@@ -315,3 +315,7 @@ form.with-side>.actions [data-save]{order:-1}
 .lineage .branch>ul{margin:0;padding:0;border:0}.lineage .branch .leaf{border-color:var(--b)}
 .lineage .b-subdivisao{--b:#1d6b5c}.lineage .b-inferior{--b:#5f5a66}.lineage .b-criacao{--b:#3b4f8f}
 .lineage .also{margin:.25rem 0 0 .5rem;font-style:italic;font-size:.95rem}
+.purse ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}.purse li{background:var(--night);border:1px solid var(--line);border-radius:6px;padding:.4rem .8rem}.purse li strong{font-size:1.3rem}.purse li small{display:block}
+.hero .current{font-size:1rem;margin:.2rem 0}
+dialog .purse-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end;gap:.6rem;margin-bottom:.5rem}
+dialog .purse-row label{min-width:0;margin:0}dialog .purse-row input,dialog .purse-row select{width:100%;min-width:0;box-sizing:border-box}

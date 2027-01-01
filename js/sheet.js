@@ -24,10 +24,9 @@ ICONS.bencao = svg('<path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19
 ICONS.maldicao = svg('<path d="M12 3a8 8 0 0 0-5 14v4h10v-4a8 8 0 0 0-5-14zM10 21v-2M14 21v-2"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/>');
 ICONS.armadura2 = ICONS.armadura;
 ICONS.artefato2 = ICONS.artefato;
-const COUNTERS = [['vida', 'Vida'], ['vida_max', 'Vida máxima'], ['moedas', 'Moedas']];
 
 // ref(ficha) devolve o link (ou o nome travado, se oculta). view troca título e imagem na transformação.
-export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form, bonus, band = '' }) {
+export function sheetHtml(entry, picture, byId, ref, title, { name, heading, form, bonus, band = '', purse = '', player = '' }) {
   const data = entry.sheet ?? {};
   const card = (c) => `<section class="trait">${ICONS[c.key]}<div><h2>${c.label}</h2>
     ${c.name ? `<strong>${c.link ? ref(c.link) : esc(c.name)}</strong>` : ''}
@@ -37,16 +36,15 @@ export function sheetHtml(entry, picture, byId, ref, title, { name, heading, for
   const bag = String(data.mochila ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
   // O que está nos quadros não se repete aqui.
   const extra = equipment({ sheet: { equip: data.equip } }).map((id) => byId[id]).filter(Boolean);
-  const stats = COUNTERS.filter(([key]) => String(data[key] ?? '').trim());
   return `<div class="paper hero">
-      <header><h1>${name}</h1>${heading ? `<p>${esc(heading)}</p>` : ''}</header>
+      <header><h1>${name}</h1>${heading ? `<p>${esc(heading)}</p>` : ''}${player ? `<p class="current">Personagem atual de <strong class="no-tongue">${esc(player)}</strong></p>` : ''}</header>
       <div class="side-l">${left.map(card).join('')}</div>
       <div class="figure">${picture}</div>
       <div class="side-r">${right.map(card).join('')}</div>
       ${vitalsHtml(entry, byId, title, form, bonus)}
     </div>
     ${band}
-    ${stats.length ? `<dl class="paper stats">${stats.map(([key, label]) => `<div><dt>${label}</dt><dd>${esc(data[key])}</dd></div>`).join('')}</dl>` : ''}
+    ${purse}
     ${bag.length || extra.length ? `<section class="paper bag"><h2>Mochila</h2><ul>${extra.map((e) => `<li>${ref(e)}</li>`).join('')}${bag.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>` : ''}`;
 }
 
@@ -69,7 +67,7 @@ export function chooseAbilities(root, entry, groups, done) {
   });
 }
 
-export function editSheet(root, entry, sources, done, calendar) {
+export function editSheet(root, entry, sources, done, calendar, { members = [], manager = false } = {}) {
   const byId = Object.fromEntries(sources.map((e) => [e.id, e]));
   let check;
   const data = entry.sheet ?? {};
@@ -101,11 +99,12 @@ export function editSheet(root, entry, sources, done, calendar) {
   const card = (key) => group(SHEET_CARDS.find((c) => c[0] === key));
   const TABS = [
     ['Identidade', `${input('titulo', 'Título')}
+      ${manager ? `<label>Personagem atual de<select name="jogador_id">${options(members.map((m) => ({ id: m.user_id, name: m.name })), data.jogador_id)}</select><small class="muted">Cada jogador tem um personagem atual.</small></label>` : ''}
       ${vitalsFields(entry, calendar)}
       ${['raca', 'raca2', 'bencao', 'maldicao'].map(card).join('')}`],
     ['Trajetória', ['prof', 'classe', 'origem'].map(card).join('')],
     ['Equipamentos', ['arma', 'armadura', 'armadura2', 'artefato', 'artefato2'].map(card).join('')],
-    ['Números e mochila', `${COUNTERS.map(([key, label]) => input(key, label, 12)).join('')}<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],
+    ['Mochila', `<div class="full">${area('mochila', 'Mochila (um item por linha)', 4000, 8)}</div>`],
   ];
   const dialog = openDialog(root, `<form data-sheet-form><h2>Editar ficha</h2><p class="muted">Só aparece na ficha o que você preencher.</p>
     <div class="tabs" role="tablist">${TABS.map(([name], i) => `<button type="button" role="tab" class="ghost" data-tab="${i}" aria-selected="${!i}">${name}</button>`).join('')}</div>
@@ -122,6 +121,13 @@ export function editSheet(root, entry, sources, done, calendar) {
     if (!('nascimento' in fields) || !fields.nascimento.trim()) delete sheet.nascimento;
     applyBirth(sheet);
     if (!await saveEntry(entry, { sheet, race_id: race_id || null })) return false;
+    // O jogador tem um só personagem atual: a marca sai dos outros.
+    if (sheet.jogador_id && sheet.jogador_id !== data.jogador_id) {
+      for (const other of sources.filter((e) => e.id !== entry.id && e.sheet?.jogador_id === sheet.jogador_id)) {
+        const { jogador_id, ...rest } = other.sheet;
+        await saveEntry(other, { sheet: rest });
+      }
+    }
     done();
     return true;
   });

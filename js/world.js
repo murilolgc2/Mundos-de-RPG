@@ -89,23 +89,20 @@ function editTongue(root, entry, languages, done) {
 }
 
 function personTongueHtml(entry, ctx) {
-  const player = ctx.members.find((m) => m.user_id === entry.sheet?.jogador_id);
   const known = knownTongues(entry, ctx.byId).map((id) => ctx.byId[id]).filter(Boolean);
   return `<h2>Idiomas conhecidos</h2><p class="chips"><span class="tag">${COMUM} (português)</span> ${known.map((l) => `<span class="tag">${ctx.link(l)}</span>`).join(' ')}</p>
-    ${player ? `<p><strong><em>Personagem atual de:</em></strong> <span class="no-tongue">${esc(player.name)}</span></p>` : ''}
-    ${ctx.manager ? '<p><button class="ghost" data-speaks>Idiomas e jogador</button></p>' : ''}`;
+    ${ctx.manager ? '<p><button class="ghost" data-speaks>Escolher idiomas</button></p>' : ''}`;
 }
 function editSpeaks(root, entry, ctx, done) {
   const languages = ctx.entries.filter((e) => e.kind === 'idiomas');
   const mine = new Set(entry.sheet?.idiomas ?? []);
   const race = raceTongue(entry.race_id, ctx.byId);
-  openDialog(root, `<form><h2>Idiomas e jogador</h2>
-    <label>Personagem atual de<select name="jogador_id"><option value="">Ninguém</option>${ctx.members.map((m) => option(m.user_id, m.name, entry.sheet?.jogador_id)).join('')}</select></label>
+  openDialog(root, `<form><h2>Idiomas</h2>
     <fieldset><legend>Idiomas além do Comum</legend>${languages.map((l) => `<label class="check"><input type="checkbox" name="i" value="${l.id}" ${mine.has(l.id) || l.id === race ? 'checked' : ''} ${l.id === race ? 'disabled' : ''}> <span class="no-tongue">${esc(l.name)}</span>${l.id === race ? ' <small class="muted">da raça</small>' : ''}</label>`).join('') || '<p class="muted">Cadastre primeiro na aba Idiomas.</p>'}</fieldset>
     ${ACTIONS}</form>`, async (el) => {
     // Um idioma oculto para quem edita continua com o personagem.
     const unseen = [...mine].filter((id) => !languages.some((l) => l.id === id));
-    const sheet = { ...entry.sheet, jogador_id: el.elements.jogador_id.value, idiomas: [...new FormData(el).getAll('i'), ...unseen] };
+    const sheet = { ...entry.sheet, idiomas: [...new FormData(el).getAll('i'), ...unseen] };
     if (!await saveEntry(entry, { sheet })) return false;
     done();
     return true;

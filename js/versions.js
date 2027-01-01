@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.50.0', date: '2026-12-31', title: 'Moedas e personagem atual', changes: [
+    'A ficha mostra de quem é o personagem atual. O mestre ou adm marca em Editar → Dados da ficha, e cada jogador fica com um só.',
+    'Moedas com quantia e tipo, tiradas dos sistemas da aba Economia. O mestre altera as de qualquer personagem em Alterar moedas.',
+    'Vida e vida máxima saíram da ficha.',
+  ] },
   { version: '0.49.0', date: '2026-12-31', title: 'Mutações, evoluções e elementos em destaque', changes: [
     'Elementos aparecem em destaque, com ícone grande, nas fichas e nas raças.',
     'A árvore das raças separa evoluções, sub-raças e versão inferior em blocos.',
