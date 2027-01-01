@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.52.0', date: '2027-01-01', title: 'Tamanho das letras e dos números', changes: [
+    'Em cada idioma, o botão Ajustar tamanho muda o tamanho das letras e dos números, com prévia.',
+  ] },
   { version: '0.51.1', date: '2026-12-31', title: 'Números sem sinal acima de 9', changes: [
     'Se o sistema numérico só vai até 9, os números maiores ficam em algarismos comuns.',
   ] },

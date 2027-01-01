@@ -6,7 +6,7 @@ import { PEOPLE } from './rules.js';
 import { mutationKind } from './rules.js';
 import { coins, breakdown, rate, convert, readNumber } from './money.js';
 import { COMUM, knownTongues, raceTongue } from './alphabets.js';
-import { alphabetHtml, editAlphabet } from './charts.js';
+import { alphabetHtml, editAlphabet, editSizes } from './charts.js';
 
 const ACTIONS = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
 const num = (v) => Number(v.toFixed(4)).toLocaleString('pt-BR');
@@ -122,6 +122,7 @@ export function bindWorld(root, entry, ctx, done) {
   const systems = ctx.entries.filter((e) => e.kind === 'economia');
   on('[data-coins]', () => editCoins(root, entry, systems, done));
   on('[data-alphabet]', () => editAlphabet(root, entry, ctx.entries, done));
+  on('[data-sizes]', () => editSizes(root, entry, ctx.entries, done));
   on('[data-tongue]', () => editTongue(root, entry, ctx.entries.filter((e) => e.kind === 'idiomas' && !(e.sheet?.atlas_num && !e.sheet?.atlas)), done));
   on('[data-speaks]', () => editSpeaks(root, entry, ctx, done));
   const box = root.querySelector('[data-converter]');

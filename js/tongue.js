@@ -1,5 +1,5 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
-import { parse, fold, glyphKey, accentOf, readable, numerals, COMUM, RUNES } from './alphabets.js';
+import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
 
 let world = null; // { byName, knows, all }
@@ -38,6 +38,8 @@ function glyphs(phrase, lang) {
   const other = world.byId[sheet.numeros_id];
   const [numbers, owner] = other?.sheet?.atlas_num ? [other.sheet.atlas_num, other.id] : [sheet.atlas_num, lang?.id];
   const onlyNumbers = !sheet.atlas && !!sheet.atlas_num;
+  // Os números emprestados usam o tamanho deste idioma; sem ele, o do sistema de origem.
+  const size = { l: sizeOf(sheet.tam), n: sizeOf(sheet.tam_num ?? other?.sheet?.tam_num) };
   const rune = (char) => RUNES[glyphKey(char, (c) => c in RUNES)] ?? '᛫';
   for (const word of phrase.split(/(\s+)/)) {
     if (!word.trim()) { out.append(word); continue; }
@@ -56,16 +58,18 @@ function glyphs(phrase, lang) {
       const own = atlas && char.toLowerCase() in atlas.at ? char.toLowerCase() : null;
       const key = own ?? (atlas && glyphKey(char, (c) => c in atlas.at));
       const accent = own || digit ? null : accentOf(char);
+      // A variável permite ver o tamanho mudar enquanto é ajustado.
+      const resize = (el) => { const part = digit ? 'n' : 'l'; el.style.fontSize = `calc(var(--tam-${part}, ${size[part]}) * 1em)`; return el; };
       const put = (sign) => {
-        if (!accent) return box.append(sign);
+        if (!accent) return box.append(resize(sign));
         const wrap = document.createElement('span');
         wrap.className = `accented${accent.below ? ' below' : ''}`;
         wrap.dataset.mark = accent.mark;
         wrap.append(sign);
-        box.append(wrap);
+        box.append(resize(wrap));
       };
       // Num sistema só de números, as palavras em volta continuam comuns.
-      if (!key) { if (digit || onlyNumbers) box.append(char); else put(rune(char)); continue; }
+      if (!key) { if (digit || onlyNumbers) box.append(char); else put(Object.assign(document.createElement('span'), { textContent: rune(char) })); continue; }
       // Sinais redesenhados são vetores; os antigos, pedaços de imagem.
       if (atlas.at[key].length === 3) { put(vector(atlas.at[key])); continue; }
       const [x, w] = atlas.at[key];

@@ -3,7 +3,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
-import { IMAGE_TEMPLATES, identify, knownTongues, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
+import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
 import { shape, match, byLabels } from './labels.js';
 import { trace } from './trace.js';
@@ -22,7 +22,7 @@ export function alphabetHtml(entry, ctx) {
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
     ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>`
     : '<p class="muted">Envie a imagem das letras ou dos números para começar a escrever.</p>'}
-    ${ctx.editable ? '<p><button class="ghost" data-alphabet>Enviar letras ou números</button></p>' : ''}
+    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar letras ou números</button>${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
     ${speakers.length ? `<p><strong><em>Quem conhece:</em></strong> ${speakers.map(ctx.link).join(', ')}</p>` : ''}`;
 }
@@ -279,6 +279,34 @@ export function editAlphabet(root, entry, entries, done) {
         found[mode] = { image, result };
         preview(box, image, result, mode);
       }).catch((err) => { input.value = ''; toast(err.message); });
+    };
+  });
+}
+
+// Tamanho das letras e dos números de um idioma, com prévia.
+export function editSizes(root, entry, entries, done) {
+  const s = entry.sheet ?? {};
+  const other = entries.find((e) => e.id === s.numeros_id);
+  const parts = [
+    s.atlas && { part: 'l', key: 'tam', title: 'Letras', value: s.tam, sample: 'abcdefgh' },
+    (s.atlas_num || other?.sheet?.atlas_num) && { part: 'n', key: 'tam_num', title: 'Números', value: s.tam_num ?? other?.sheet?.tam_num, sample: '1 2 3 4 5' },
+  ].filter(Boolean);
+  const dialog = openDialog(root, `<form><h2>Tamanho de <span class="no-tongue">${esc(entry.name)}</span></h2>
+    ${parts.map((p) => `<label>${p.title} <output data-out="${p.part}">${Math.round(sizeOf(p.value) * 100)}%</output><input type="range" name="${p.key}" data-part="${p.part}" min="50" max="250" step="5" value="${Math.round(sizeOf(p.value) * 100)}"></label>`).join('')}
+    <p class="muted">Como fica no meio de um texto:</p>
+    <p class="specimen" data-sample>Texto comum 123 =${esc(entry.name)}: ${parts.map((p) => p.sample).join(' ')}= texto comum.</p>
+    <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
+    const next = { ...s };
+    for (const p of parts) next[p.key] = Number(el.elements[p.key].value);
+    if (!await saveEntry(entry, { sheet: next })) return false;
+    done();
+    return true;
+  });
+  const sample = dialog.querySelector('[data-sample]');
+  dialog.querySelectorAll('[data-part]').forEach((input) => {
+    input.oninput = () => {
+      sample.style.setProperty(`--tam-${input.dataset.part}`, input.value / 100);
+      dialog.querySelector(`[data-out=${input.dataset.part}]`).textContent = `${input.value}%`;
     };
   });
 }

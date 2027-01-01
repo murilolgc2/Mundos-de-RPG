@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numerals, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
+import { numerals, sizeOf, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
 import { byLabels } from '../js/labels.js';
 
 const set = (...keys) => (k) => keys.includes(k);
@@ -43,4 +43,12 @@ test('legenda de 10 ou 100 é lida como um número só', () => {
   ]);
   const r = byLabels(chart, NUMBERS);
   assert.deepEqual(r.symbols.map((s) => s.char), labels);
+});
+
+test('tamanho dos sinais: 100% quando não foi ajustado, sempre entre 50% e 250%', () => {
+  assert.equal(sizeOf(undefined), 1);
+  assert.equal(sizeOf(''), 1);
+  assert.equal(sizeOf(150), 1.5);
+  assert.equal(sizeOf(10), 0.5);
+  assert.equal(sizeOf(999), 2.5);
 });

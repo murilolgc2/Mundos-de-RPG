@@ -287,6 +287,7 @@ form.with-side>.actions [data-save]{order:-1}
 .tongue.read{position:relative;cursor:help;border-bottom:1px dotted currentColor}
 .tongue.read:hover::after,.tongue.read:focus::after{content:attr(data-read);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:20;width:max-content;max-width:min(20rem,80vw);padding:.35rem .6rem;border-radius:6px;background:#10151f;color:#e6e8ef;font:400 1rem/1.4 'Alegreya Sans',sans-serif;font-variant:normal;text-align:center;white-space:normal}
 .specimen{font-size:1.5rem;line-height:1.8}
+dialog input[type=range]{padding:0;border:0;background:none;width:100%}
 .converter label{flex:1;min-width:8rem;margin:0}.converter select,.converter input{width:100%;min-width:0}
 
 /* Prévia dos sinais achados numa imagem. */
