@@ -18,6 +18,18 @@ export function fit(height, heights) {
   return height > usual * 2.2 ? usual / height : 1;
 }
 
+// Junta os sinais novos aos atuais. Os repetidos ficam como estão, a não ser os de replace.
+export function mergeSigns(old, fresh, replace = new Set()) {
+  if (!old || !fresh) return fresh || old;
+  const added = Object.entries(fresh.at).filter(([k]) => !(k in old.at) || replace.has(k));
+  return { ...old, at: { ...old.at, ...Object.fromEntries(added) } };
+}
+// A altura, na imagem nova, que equivale às 1000 unidades dos sinais atuais, medida nos repetidos.
+export function matchingTall(chosen, old) {
+  const found = chosen.filter(([k]) => old?.at[k]?.length === 3).map(([k, box]) => (box[3] - box[1]) * 1000 / old.at[k][1]).sort((a, b) => a - b);
+  return found.length ? found[Math.floor(found.length / 2)] : null;
+}
+
 // Monta um número de até 5 casas com os sinais de dezena, centena e milhar do sistema.
 // Devolve os sinais na ordem, ou null quando o número deve ficar em algarismos comuns.
 // Sem sinal acima de 9, só os números de um algarismo são trocados.

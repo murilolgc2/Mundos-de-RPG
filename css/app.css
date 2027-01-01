@@ -295,6 +295,12 @@ dialog input[type=range]{padding:0;border:0;background:none;width:100%}
 .cut-line.off .cut-signs{opacity:.35}
 .cut-signs{display:flex;flex-wrap:wrap;gap:.4rem}
 .cut-signs label{display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;width:3.4rem}
+.cut-sign{display:flex;flex-direction:column;align-items:center;gap:.25rem;width:4.4rem}
+.cut-sign [data-have]{display:flex;flex-direction:column;align-items:center;gap:.25rem}
+.cut-sign .have{font-size:.8rem}
+.cut-sign .have.new{color:#5bc4ae;font-weight:700}
+dialog .cut-sign label.check{flex-direction:row;width:auto;font-size:.8rem}
+.cut-sign label.check input{width:auto}
 .cut-signs canvas{width:3rem;height:3rem;background:#fff;border-radius:4px}
 .cut-signs input{width:3rem;text-align:center;text-transform:uppercase;padding:.2rem}
 .tongue .accented{position:relative;display:inline-block}

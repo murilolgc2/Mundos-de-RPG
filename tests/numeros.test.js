@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numerals, sizeOf, fit, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
+import { numerals, sizeOf, fit, mergeSigns, matchingTall, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
 import { byLabels } from '../js/labels.js';
 
 const set = (...keys) => (k) => keys.includes(k);
@@ -58,4 +58,20 @@ test('um sinal muito maior que os outros é reduzido; letras altas normais ficam
   assert.equal(zero * 5500, 1000);
   assert.equal(fit(1000, [500, 500, 520, 1000]), 1);
   assert.equal(fit(150, [150, 1000, 1000]), 1);
+});
+
+test('sinais novos se juntam aos atuais; o repetido só troca se for pedido', () => {
+  const old = { at: { a: [10, 1000, 'A'], b: [10, 1000, 'B'] } };
+  const fresh = { at: { b: [10, 900, 'B2'], c: [10, 900, 'C'] } };
+  assert.deepEqual(mergeSigns(old, fresh).at, { a: old.at.a, b: old.at.b, c: fresh.at.c });
+  assert.deepEqual(mergeSigns(old, fresh, new Set(['b'])).at.b, fresh.at.b);
+  assert.equal(mergeSigns(undefined, fresh), fresh);
+  assert.equal(mergeSigns(old, null), old);
+  // o recorte antigo (pedaço de imagem) continua com a imagem dele
+  assert.equal(mergeSigns({ src: 'x', w: 9, h: 9, at: { a: [0, 5] } }, fresh).src, 'x');
+});
+test('a medida dos novos segue a dos sinais repetidos', () => {
+  const old = { at: { a: [10, 500, 'A'] } };
+  assert.equal(matchingTall([['a', [0, 0, 10, 40]], ['b', [0, 0, 10, 60]]], old), 80);
+  assert.equal(matchingTall([['b', [0, 0, 10, 60]]], old), null);
 });

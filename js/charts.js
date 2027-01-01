@@ -3,7 +3,7 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
-import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
+import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, mergeSigns, matchingTall, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
 import { shape, match, byLabels } from './labels.js';
 import { trace } from './trace.js';
@@ -173,13 +173,14 @@ function draw(image, result, box, tallest) {
   const units = Math.round(1000 * share * sign.height / HEIGHT);
   return { d: trace(sign.ink, sign.width, sign.height, units), w: Math.round(sign.width * units / sign.height), h: units };
 }
-function drawingsOf(image, result) {
+function drawingsOf(image, result, old) {
   // Se a mesma letra aparece duas vezes (maiúsculas em cima, minúsculas embaixo), vale a última.
   const chosen = new Map(result.lines.filter((l) => l.use).flatMap((l) => l.items).filter((i) => i.char).map((i) => [i.char, i.box]));
   if (!chosen.size) return null;
   // A medida é um sinal alto comum: um só sinal enorme não pode encolher todos os outros.
   const heights = [...chosen.values()].map((b) => b[3] - b[1]).sort((a, b) => a - b);
-  const tallest = heights[Math.floor((heights.length - 1) * 0.8)];
+  // Juntando a sinais já salvos, os repetidos dizem a medida, para os novos saírem do mesmo tamanho.
+  const tallest = matchingTall([...chosen], old) ?? heights[Math.floor((heights.length - 1) * 0.8)];
   const at = {};
   for (const [char, box] of chosen) {
     const { d, w, h } = draw(image, result, box, tallest);
@@ -188,15 +189,16 @@ function drawingsOf(image, result) {
   return Object.keys(at).length ? { at } : null;
 }
 
-const sign = (id, item, on, size) => `<label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="${size}" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label>`;
+const sign = (id, item, on, size) => `<div class="cut-sign"><label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="${size}" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label><div data-have></div></div>`;
 // A prévia: cada sinal achado com um campo para dizer o que ele é.
-function preview(box, image, result, mode) {
+function preview(box, image, result, mode, current) {
   const { sequence } = MODES[mode];
   const size = mode === 'letras' ? 1 : 5;
   const total = result.lines.filter((l) => l.use).reduce((n, l) => n + l.items.length, 0);
   const how = result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
     : result.known ? 'Reconheci esta imagem.' : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
   box.innerHTML = `<p class="muted">${how} Sinais usados: ${total}.</p>
+    <p data-have-total></p>
     ${result.lines.map((line, n) => `<fieldset class="cut-line${line.use ? '' : ' off'}">${result.known ? '' : `<label class="check"><input type="checkbox" data-line="${n}" ${line.use ? 'checked' : ''}> Usar esta linha</label>`}
       <div class="cut-signs">${line.items.map((item, i) => sign(`${n}.${i}`, item, line.use, size)).join('')}</div></fieldset>`).join('')}
     ${result.rest?.length ? `<details><summary>Faltou algum símbolo? (${result.rest.length} partes ignoradas)</summary><div class="cut-signs">${result.rest.map((item, i) => sign(`r.${i}`, item, true, size)).join('')}</div></details>` : ''}`;
@@ -210,7 +212,37 @@ function preview(box, image, result, mode) {
     ctx.scale(scale, scale);
     ctx.fill(new Path2D(d), 'evenodd');
   });
-  box.querySelectorAll('[data-line]').forEach((c) => { c.onchange = () => { result.lines[Number(c.dataset.line)].use = c.checked; number(result, sequence); preview(box, image, result, mode); }; });
+  const mark = () => {
+    const old = current();
+    let fresh = 0;
+    let had = 0;
+    box.querySelectorAll('[data-char]').forEach((input) => {
+      const sign = item(input.dataset.char);
+      const place = input.closest('.cut-sign').querySelector('[data-have]');
+      place.textContent = '';
+      if (!old || !sign.char || input.disabled) return;
+      if (!(sign.char in old.at)) { fresh++; place.innerHTML = '<span class="have new">novo</span>'; return; }
+      had++;
+      place.innerHTML = '<span class="have">já tem</span>';
+      const atual = old.at[sign.char];
+      if (atual.length === 3) {
+        const c = place.appendChild(Object.assign(document.createElement('canvas'), { width: 48, height: 48, title: 'Sinal atual' }));
+        const ctx = c.getContext('2d');
+        const scale = 44 / Math.max(atual[0], atual[1]);
+        ctx.translate((48 - atual[0] * scale) / 2, (48 - atual[1] * scale) / 2);
+        ctx.scale(scale, scale);
+        ctx.fill(new Path2D(atual[2]), 'evenodd');
+      }
+      const swap = place.appendChild(document.createElement('label'));
+      swap.className = 'check';
+      swap.innerHTML = `<input type="checkbox" aria-label="Trocar o ${esc(sign.char)} atual pelo novo"> trocar`;
+      swap.firstChild.checked = !!sign.replace;
+      swap.firstChild.onchange = () => { sign.replace = swap.firstChild.checked; };
+    });
+    box.querySelector('[data-have-total]').textContent = old ? `Novos: ${fresh}. Já existem: ${had}. Nos que já existem fica o atual, a não ser que você marque “trocar”.` : '';
+  };
+  box.mark = mark;
+  box.querySelectorAll('[data-line]').forEach((c) => { c.onchange = () => { result.lines[Number(c.dataset.line)].use = c.checked; number(result, sequence); preview(box, image, result, mode, current); }; });
   box.querySelectorAll('[data-char]').forEach((input) => {
     input.onchange = () => {
       const value = input.value.trim().toLowerCase();
@@ -229,6 +261,8 @@ function preview(box, image, result, mode) {
       box.querySelectorAll('[data-char]').forEach((el) => { el.value = item(el.dataset.char).char; });
     };
   });
+  box.querySelectorAll('[data-char]').forEach((input) => input.addEventListener('change', mark));
+  mark();
 }
 
 export function editAlphabet(root, entry, entries, done) {
@@ -237,7 +271,7 @@ export function editAlphabet(root, entry, entries, done) {
   const found = {};
   const busy = {};
   const field = (mode) => `<fieldset><legend>${MODES[mode].title}</legend>
-    <label>Imagem ${s[MODES[mode].atlas] ? '(vazio mantém os sinais atuais)' : ''}<input type="file" data-file="${mode}" accept="image/png,image/jpeg,image/webp"></label>
+    <label>Imagem ${s[MODES[mode].atlas] ? '(os sinais dela se juntam aos atuais)' : ''}<input type="file" data-file="${mode}" accept="image/png,image/jpeg,image/webp"></label>
     ${s[MODES[mode].atlas] ? `<label class="check"><input type="checkbox" name="apagar_${mode}"> Apagar os sinais atuais</label>` : ''}
     <div data-preview="${mode}"></div></fieldset>`;
   const dialog = openDialog(root, `<form><h2>Sinais de <span class="no-tongue">${esc(entry.name)}</span></h2>
@@ -250,14 +284,16 @@ export function editAlphabet(root, entry, entries, done) {
     for (const [mode, { atlas, title }] of Object.entries(MODES)) {
       if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
       if (!found[mode]) continue;
-      const cut = drawingsOf(found[mode].image, found[mode].result);
+      const { image, result } = found[mode];
+      const cut = drawingsOf(image, result, next[atlas]);
       if (!cut) { toast(`Diga ao menos um sinal em ${title.toLowerCase()}.`); return false; }
-      next[atlas] = cut;
+      const replace = new Set(result.lines.flatMap((l) => l.items).filter((i) => i.replace).map((i) => i.char));
+      next[atlas] = mergeSigns(next[atlas], cut, replace);
     }
     next.numeros_id = el.elements.numeros_id?.value ?? '';
     // Imagem conhecida que traz letras e números já entrega os dois.
     if (found.letras?.result.known && !found.numeros && !next.numeros_id) {
-      try { next.atlas_num = drawingsOf(found.letras.image, read(found.letras.image, 'numeros')) ?? next.atlas_num; } catch { /* essa imagem não tem números */ }
+      try { next.atlas_num = mergeSigns(next.atlas_num, drawingsOf(found.letras.image, read(found.letras.image, 'numeros'), next.atlas_num)); } catch { /* essa imagem não tem números */ }
     }
     delete next.alfabeto;
     delete next.numeros;
@@ -265,6 +301,7 @@ export function editAlphabet(root, entry, entries, done) {
     done();
     return true;
   });
+  dialog.querySelectorAll('[name^=apagar_]').forEach((c) => { c.onchange = () => dialog.querySelector(`[data-preview=${c.name.slice(7)}]`).mark?.(); });
   dialog.querySelectorAll('[data-file]').forEach((input) => {
     input.onchange = () => {
       const mode = input.dataset.file;
@@ -277,7 +314,8 @@ export function editAlphabet(root, entry, entries, done) {
         const result = read(image, mode);
         if (!result.known) number(result, MODES[mode].sequence);
         found[mode] = { image, result };
-        preview(box, image, result, mode);
+        // Marcado para apagar, não há atual com que comparar.
+        preview(box, image, result, mode, () => (dialog.querySelector(`[name=apagar_${mode}]`)?.checked ? null : s[MODES[mode].atlas]));
       }).catch((err) => { input.value = ''; toast(err.message); });
     };
   });

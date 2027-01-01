@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.53.0', date: '2027-01-01', title: 'Juntar sinais ao idioma', changes: [
+    'Enviar uma imagem sem marcar Apagar mantém os sinais atuais e adiciona os novos.',
+    'A prévia diz se cada sinal é novo ou se já existe; nos que já existem dá para escolher trocar.',
+  ] },
   { version: '0.52.1', date: '2027-01-01', title: 'Sinal gigante', changes: [
     'Um sinal muito maior que os outros, como um zero enorme, agora aparece na altura dos demais.',
   ] },
