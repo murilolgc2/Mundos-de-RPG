@@ -6,8 +6,10 @@ import { stop } from './dashboard.js';
 import { VERSIONS } from './versions.js';
 import { watchMentions } from './mention.js';
 import { watchTongues, clearTongues } from './tongue.js';
+import { watchUpdates } from './update.js';
 watchMentions();
 watchTongues();
+watchUpdates();
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

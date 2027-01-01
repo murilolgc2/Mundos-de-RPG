@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.54.0', date: '2027-01-01', title: 'Aviso de versão nova', changes: [
+    'Quando sair uma atualização, aparece um botão Atualizar, que baixa a versão nova no computador e no celular.',
+  ] },
   { version: '0.53.0', date: '2027-01-01', title: 'Juntar sinais ao idioma', changes: [
     'Enviar uma imagem sem marcar Apagar mantém os sinais atuais e adiciona os novos.',
     'A prévia diz se cada sinal é novo ou se já existe; nos que já existem dá para escolher trocar.',

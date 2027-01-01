@@ -26,6 +26,7 @@ ul.people li span{margin-right:auto;overflow-wrap:anywhere}
 .login img{width:96px}
 #toast{position:fixed;inset:auto;margin:0;border:0;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--night);padding:.6rem 1rem;border-radius:6px;max-width:90vw}
 #toast:empty{display:none}
+#update{position:fixed;right:1rem;bottom:4.5rem;z-index:30;box-shadow:0 4px 18px rgba(0,0,0,.45);max-width:calc(100vw - 2rem)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 button.quiet{background:transparent;border:1px solid var(--line);color:#9aa5ba;font-weight:500;font-size:.9rem}
