@@ -9,11 +9,13 @@ export const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 export const NUMBERS = [...DIGITS, '10', '100', '1000', '10000'];
 
 // Monta um número de até 5 casas com os sinais de dezena, centena e milhar do sistema.
-// Devolve os sinais na ordem, ou null quando é para escrever um algarismo de cada vez.
+// Devolve os sinais na ordem, ou null quando o número deve ficar em algarismos comuns.
+// Sem sinal acima de 9, só os números de um algarismo são trocados.
 export function numerals(text, has) {
   const plain = String(text).replaceAll('.', '');
   const units = [10000, 1000, 100, 10].filter((u) => has(String(u)));
-  if (!units.length || !/^(0|[1-9]\d{0,4})$/.test(plain)) return null;
+  if (/^\d$/.test(plain) || has(plain)) return [plain];
+  if (!units.length || !/^[1-9]\d{0,4}$/.test(plain)) return null;
   const build = (n) => {
     if (has(String(n))) return [String(n)];
     const unit = units.find((u) => n >= u);

@@ -46,6 +46,8 @@ function glyphs(phrase, lang) {
     // Um número seguido é lido inteiro, para usar os sinais de 10, 100, 1000 e 10000.
     for (const token of word.match(/\d{1,3}(?:\.\d{3})+(?!\d)|\d+|[\s\S]/gu)) {
     const built = /^\d/.test(token) && numbers?.at ? numerals(token, (k) => k in numbers.at) : null;
+    // Número que o sistema não sabe escrever fica como está.
+    if (!built && /^\d.+/.test(token) && numbers?.at) { box.append(token); continue; }
     for (const char of built ?? token) {
       const digit = /^\d+$/.test(char);
       if (!digit && !/\p{L}/u.test(char)) { box.append(char); continue; }

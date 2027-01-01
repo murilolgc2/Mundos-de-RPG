@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.51.1', date: '2026-12-31', title: 'Números sem sinal acima de 9', changes: [
+    'Se o sistema numérico só vai até 9, os números maiores ficam em algarismos comuns.',
+  ] },
   { version: '0.51.0', date: '2026-12-31', title: 'Números de até 5 casas', changes: [
     'Sistemas numéricos aceitam sinais para 10, 100, 1000 e 10000, além de 0 a 9.',
     'Ao escrever um número no idioma, como 2500, o site monta sozinho com esses sinais.',

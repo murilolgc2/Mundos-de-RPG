@@ -21,8 +21,13 @@ test('números de até 5 casas são montados com os sinais de 10, 100, 1000 e 10
 test('sinal próprio para o número vale antes de montar', () => {
   assert.equal(say('25', set(...digits, '10', '20')), '20 5');
 });
-test('sem sinais de dezena, zero à esquerda ou mais de 5 casas: um algarismo de cada vez', () => {
-  assert.equal(say('25', set('0', ...digits)), null);
+test('sem sinal acima de 9, só números de um algarismo são trocados', () => {
+  const plain = set('0', ...digits);
+  assert.equal(say('7', plain), '7');
+  assert.equal(say('10', plain), null);
+  assert.equal(say('2500', plain), null);
+});
+test('zero à esquerda ou mais de 5 casas ficam em algarismos comuns', () => {
   assert.equal(say('007'), null);
   assert.equal(say('100000'), null);
 });

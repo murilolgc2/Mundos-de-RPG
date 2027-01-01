@@ -20,7 +20,7 @@ export function alphabetHtml(entry, ctx) {
   const ready = s.atlas || s.atlas_num;
   return `<h2>Sinais</h2>
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
-    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? `${DIGITS} 10 100 1000 10000 12345` : ''}=</p>`
+    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>`
     : '<p class="muted">Envie a imagem das letras ou dos números para começar a escrever.</p>'}
     ${ctx.editable ? '<p><button class="ghost" data-alphabet>Enviar letras ou números</button></p>' : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
