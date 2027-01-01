@@ -11,6 +11,13 @@ export const NUMBERS = [...DIGITS, '10', '100', '1000', '10000'];
 // O tamanho escolhido para os sinais (em %) como fator.
 export const sizeOf = (percent) => (Number(percent) ? Math.min(250, Math.max(50, Number(percent))) / 100 : 1);
 
+// Um sinal com mais que o dobro e pouco da altura comum do conjunto (um zero gigante na imagem)
+// volta à altura comum. Devolve quanto multiplicar o sinal.
+export function fit(height, heights) {
+  const usual = [...heights].sort((a, b) => a - b)[Math.floor(heights.length / 2)];
+  return height > usual * 2.2 ? usual / height : 1;
+}
+
 // Monta um número de até 5 casas com os sinais de dezena, centena e milhar do sistema.
 // Devolve os sinais na ordem, ou null quando o número deve ficar em algarismos comuns.
 // Sem sinal acima de 9, só os números de um algarismo são trocados.

@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.52.1', date: '2027-01-01', title: 'Sinal gigante', changes: [
+    'Um sinal muito maior que os outros, como um zero enorme, agora aparece na altura dos demais.',
+  ] },
   { version: '0.52.0', date: '2027-01-01', title: 'Tamanho das letras e dos números', changes: [
     'Em cada idioma, o botão Ajustar tamanho muda o tamanho das letras e dos números, com prévia.',
   ] },

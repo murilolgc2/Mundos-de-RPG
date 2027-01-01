@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numerals, sizeOf, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
+import { numerals, sizeOf, fit, NUMBERS, IMAGE_TEMPLATES } from '../js/alphabets.js';
 import { byLabels } from '../js/labels.js';
 
 const set = (...keys) => (k) => keys.includes(k);
@@ -51,4 +51,11 @@ test('tamanho dos sinais: 100% quando não foi ajustado, sempre entre 50% e 250%
   assert.equal(sizeOf(150), 1.5);
   assert.equal(sizeOf(10), 0.5);
   assert.equal(sizeOf(999), 2.5);
+});
+
+test('um sinal muito maior que os outros é reduzido; letras altas normais ficam', () => {
+  const zero = fit(5500, [5500, 1000, 1000, 950, 1000]);
+  assert.equal(zero * 5500, 1000);
+  assert.equal(fit(1000, [500, 500, 520, 1000]), 1);
+  assert.equal(fit(150, [150, 1000, 1000]), 1);
 });

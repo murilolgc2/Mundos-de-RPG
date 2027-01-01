@@ -1,5 +1,5 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
-import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, COMUM, RUNES } from './alphabets.js';
+import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, fit, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
 
 let world = null; // { byName, knows, all }
@@ -18,12 +18,12 @@ export function setTongues({ entries, user, all }) {
 export const clearTongues = () => { world = null; };
 
 const SVG = 'http://www.w3.org/2000/svg';
-function vector([w, h, d]) {
+function vector([w, h, d], scale) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', `0 0 ${Number(w)} ${Number(h)}`);
   svg.setAttribute('class', 'g');
   // 1000 unidades é a altura do sinal mais alto do alfabeto.
-  svg.style.cssText = `width:${(w * 1.6 / 1000).toFixed(3)}em;height:${(h * 1.6 / 1000).toFixed(3)}em`;
+  svg.style.cssText = `width:${(w * scale * 1.6 / 1000).toFixed(3)}em;height:${(h * scale * 1.6 / 1000).toFixed(3)}em`;
   const path = svg.appendChild(document.createElementNS(SVG, 'path'));
   path.setAttribute('d', d);
   path.setAttribute('fill-rule', 'evenodd');
@@ -71,7 +71,7 @@ function glyphs(phrase, lang) {
       // Num sistema só de números, as palavras em volta continuam comuns.
       if (!key) { if (digit || onlyNumbers) box.append(char); else put(Object.assign(document.createElement('span'), { textContent: rune(char) })); continue; }
       // Sinais redesenhados são vetores; os antigos, pedaços de imagem.
-      if (atlas.at[key].length === 3) { put(vector(atlas.at[key])); continue; }
+      if (atlas.at[key].length === 3) { put(vector(atlas.at[key], fit(atlas.at[key][1], Object.values(atlas.at).map((a) => a[1])))); continue; }
       const [x, w] = atlas.at[key];
       const sign = document.createElement('i');
       sign.className = `g g-${digit ? 'n' : 'l'}-${digit ? owner : lang.id}`;
