@@ -1,5 +1,5 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
-import { parse, fold, glyphKey, accentOf, readable, COMUM, RUNES } from './alphabets.js';
+import { parse, fold, glyphKey, accentOf, readable, numerals, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
 
 let world = null; // { byName, knows, all }
@@ -43,8 +43,11 @@ function glyphs(phrase, lang) {
     if (!word.trim()) { out.append(word); continue; }
     const box = document.createElement('span');
     box.className = 'word';
-    for (const char of word) {
-      const digit = /\d/.test(char);
+    // Um número seguido é lido inteiro, para usar os sinais de 10, 100, 1000 e 10000.
+    for (const token of word.match(/\d{1,3}(?:\.\d{3})+(?!\d)|\d+|[\s\S]/gu)) {
+    const built = /^\d/.test(token) && numbers?.at ? numerals(token, (k) => k in numbers.at) : null;
+    for (const char of built ?? token) {
+      const digit = /^\d+$/.test(char);
       if (!digit && !/\p{L}/u.test(char)) { box.append(char); continue; }
       const atlas = digit ? numbers : sheet.atlas;
       // A imagem pode ter um sinal próprio para a letra acentuada; senão, o acento é desenhado.
@@ -69,6 +72,7 @@ function glyphs(phrase, lang) {
       const em = (px) => `${(px / atlas.h * 1.6).toFixed(3)}em`;
       sign.style.cssText = `width:${em(w)};-webkit-mask-position:-${em(x)} 0;mask-position:-${em(x)} 0;-webkit-mask-size:${em(atlas.w)} 1.6em;mask-size:${em(atlas.w)} 1.6em`;
       put(sign);
+    }
     }
     out.append(box);
   }

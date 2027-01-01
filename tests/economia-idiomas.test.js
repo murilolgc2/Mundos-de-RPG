@@ -44,7 +44,7 @@ test('cada imagem conhecida é reconhecida por si mesma, e outra não', () => {
     assert.equal(identify(...t.size, blocks), key);
     assert.equal(identify(...t.size, blocks.map((v) => (v + 40) % 256)), null);
     const n = Object.keys(t.letters).length;
-    assert.ok(n === 9 || n === 10 || n >= 22, `${key}: ${n}`);
+    assert.ok(n === 9 || n === 10 || n === 13 || n >= 22, `${key}: ${n}`);
   }
   assert.equal(Object.keys(RUNES).length, 26);
 });

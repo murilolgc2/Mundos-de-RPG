@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.51.0', date: '2026-12-31', title: 'Números de até 5 casas', changes: [
+    'Sistemas numéricos aceitam sinais para 10, 100, 1000 e 10000, além de 0 a 9.',
+    'Ao escrever um número no idioma, como 2500, o site monta sozinho com esses sinais.',
+    'Quem já salvou a tabela japonesa precisa enviar a imagem de novo.',
+  ] },
   { version: '0.50.0', date: '2026-12-31', title: 'Moedas e personagem atual', changes: [
     'A ficha mostra de quem é o personagem atual. O mestre ou adm marca em Editar → Dados da ficha, e cada jogador fica com um só.',
     'Moedas com quantia e tipo, tiradas dos sistemas da aba Economia. O mestre altera as de qualquer personagem em Alterar moedas.',

@@ -3,14 +3,14 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
-import { IMAGE_TEMPLATES, identify, knownTongues, LETTERS, DIGITS } from './alphabets.js';
+import { IMAGE_TEMPLATES, identify, knownTongues, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
 import { shape, match, byLabels } from './labels.js';
 import { trace } from './trace.js';
 
 const HEIGHT = 200;
 const MAX_WIDTH = 1600;
-const MODES = { letras: { sequence: LETTERS, atlas: 'atlas', title: 'Letras' }, numeros: { sequence: DIGITS, atlas: 'atlas_num', title: 'Números' } };
+const MODES = { letras: { sequence: LETTERS, atlas: 'atlas', title: 'Letras' }, numeros: { sequence: NUMBERS, atlas: 'atlas_num', title: 'Números' } };
 
 export function alphabetHtml(entry, ctx) {
   const s = entry.sheet ?? {};
@@ -20,7 +20,7 @@ export function alphabetHtml(entry, ctx) {
   const ready = s.atlas || s.atlas_num;
   return `<h2>Sinais</h2>
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
-    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? DIGITS : ''}=</p>`
+    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? `${DIGITS} 10 100 1000 10000 12345` : ''}=</p>`
     : '<p class="muted">Envie a imagem das letras ou dos números para começar a escrever.</p>'}
     ${ctx.editable ? '<p><button class="ghost" data-alphabet>Enviar letras ou números</button></p>' : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
@@ -188,17 +188,18 @@ function drawingsOf(image, result) {
   return Object.keys(at).length ? { at } : null;
 }
 
-const sign = (id, item, on) => `<label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="1" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label>`;
+const sign = (id, item, on, size) => `<label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="${size}" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label>`;
 // A prévia: cada sinal achado com um campo para dizer o que ele é.
 function preview(box, image, result, mode) {
   const { sequence } = MODES[mode];
+  const size = mode === 'letras' ? 1 : 5;
   const total = result.lines.filter((l) => l.use).reduce((n, l) => n + l.items.length, 0);
   const how = result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
     : result.known ? 'Reconheci esta imagem.' : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
   box.innerHTML = `<p class="muted">${how} Sinais usados: ${total}.</p>
     ${result.lines.map((line, n) => `<fieldset class="cut-line${line.use ? '' : ' off'}">${result.known ? '' : `<label class="check"><input type="checkbox" data-line="${n}" ${line.use ? 'checked' : ''}> Usar esta linha</label>`}
-      <div class="cut-signs">${line.items.map((item, i) => sign(`${n}.${i}`, item, line.use)).join('')}</div></fieldset>`).join('')}
-    ${result.rest?.length ? `<details><summary>Faltou algum símbolo? (${result.rest.length} partes ignoradas)</summary><div class="cut-signs">${result.rest.map((item, i) => sign(`r.${i}`, item, true)).join('')}</div></details>` : ''}`;
+      <div class="cut-signs">${line.items.map((item, i) => sign(`${n}.${i}`, item, line.use, size)).join('')}</div></fieldset>`).join('')}
+    ${result.rest?.length ? `<details><summary>Faltou algum símbolo? (${result.rest.length} partes ignoradas)</summary><div class="cut-signs">${result.rest.map((item, i) => sign(`r.${i}`, item, true, size)).join('')}</div></details>` : ''}`;
   const item = (id) => { const [n, i] = id.split('.'); return n === 'r' ? result.rest[i] : result.lines[n].items[i]; };
   box.querySelectorAll('[data-sign]').forEach((c) => {
     const sign = item(c.dataset.sign).box;
@@ -214,8 +215,8 @@ function preview(box, image, result, mode) {
     input.onchange = () => {
       const value = input.value.trim().toLowerCase();
       // Uma imagem pode trazer sinais próprios para letras acentuadas.
-      const fits = sequence.includes(value) || (mode === 'letras' && /^\p{L}$/u.test(value));
-      if (value && !fits) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 9.'); input.value = item(input.dataset.char).char; return; }
+      const fits = sequence.includes(value) || (mode === 'letras' ? /^\p{L}$/u : /^(0|[1-9]\d{0,4})$/).test(value);
+      if (value && !fits) { toast(mode === 'letras' ? 'Use uma letra de A a Z.' : 'Use um número de 0 a 99999.'); input.value = item(input.dataset.char).char; return; }
       if (result.known) {
         const chosen = item(input.dataset.char);
         chosen.char = value;

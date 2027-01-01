@@ -58,7 +58,8 @@ function neighbour(label, others, [axis, way]) {
 // Legendas numa mesma fileira seguem o alfabeto: a maioria diz qual é a letra das que foram mal lidas.
 function inOrder(labels, sequence) {
   // Números aparecem como 0–9 ou como 1–9 e o zero no fim.
-  const orders = sequence.startsWith('0') ? [sequence, `${sequence.slice(1)}0`] : [sequence];
+  const list = [...sequence];
+  const orders = list[0] === '0' ? [list, [...list.slice(1, 10), '0', ...list.slice(10)]] : [list];
   const usual = median(labels.map((l) => height(l.box)));
   for (const axis of [1, 0]) {
     const rows = [];
@@ -69,13 +70,13 @@ function inOrder(labels, sequence) {
     for (const row of rows.filter((r) => r.length >= 4)) {
       row.sort((a, b) => middle(a.box)[1 - axis] - middle(b.box)[1 - axis]);
       const votes = new Map();
-      for (const order of orders) row.forEach((l, i) => {
+      orders.forEach((order, n) => row.forEach((l, i) => {
         const at = order.indexOf(l.read);
-        if (at >= 0) votes.set(`${order}|${at - i}`, (votes.get(`${order}|${at - i}`) ?? 0) + 1);
-      });
+        if (at >= 0) votes.set(`${n}|${at - i}`, (votes.get(`${n}|${at - i}`) ?? 0) + 1);
+      }));
       const [key, count] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
       if (count < Math.max(3, row.length * 0.5)) continue;
-      const [order, start] = [key.split('|')[0], Number(key.split('|')[1])];
+      const [order, start] = [orders[Number(key.split('|')[0])], Number(key.split('|')[1])];
       // Letra bem lida, única e em ordem fica como está: há tabelas que pulam letras.
       const sure = (l, i) => {
         const at = order.indexOf(l.read);
@@ -87,12 +88,37 @@ function inOrder(labels, sequence) {
   }
 }
 
+// “10”, “100”… chegam como algarismos soltos: um 1 seguido de zeros bem juntos é um número só.
+function joinTens(items) {
+  const used = new Set();
+  const out = [];
+  for (const one of [...items].sort((a, b) => a.box[0] - b.box[0])) {
+    if (used.has(one)) continue;
+    let whole = one;
+    if (one.char === '1' && one.score >= 0.6) {
+      const tall = height(one.box);
+      for (;;) {
+        const next = items.find((o) => !used.has(o) && o !== one && o.char.toLowerCase().replace('o', '0') === '0' && o.score >= 0.6
+          && Math.abs(height(o.box) - tall) < tall * 0.25 && Math.abs(middle(o.box)[1] - middle(whole.box)[1]) < tall * 0.3
+          && o.box[0] - whole.box[2] >= -2 && o.box[0] - whole.box[2] < tall * 0.35);
+        if (!next || whole.char.length > 4) break;
+        used.add(next);
+        const [a, b] = [whole.box, next.box];
+        whole = { box: [a[0], Math.min(a[1], b[1]), b[2], Math.max(a[3], b[3])], char: `${whole.char}0`, score: Math.min(whole.score, next.score) };
+      }
+    }
+    out.push(whole);
+  }
+  return out;
+}
+
 // items: manchas soltas [{ box, char, score }]; merge junta as que sobram em sinais inteiros. Devolve { symbols: [{ box, char }], rest } ou null se não houver legenda.
-export function byLabels(items, sequence, merge = (boxes) => boxes) {
+export function byLabels(found, sequence, merge = (boxes) => boxes) {
+  const items = sequence.includes('10') ? joinTens(found) : found;
   // Letras minúsculas variam muito de altura; números, quase nada. Tenta os dois e fica com o que acha mais.
   const tries = [[0.85, 1.18], [0.7, 1.45]].map((window) => attempt(items, sequence, merge, window)).filter(Boolean);
-  const found = (r) => new Set(r.symbols.map((s) => s.char)).size;
-  return tries.sort((a, b) => found(b) - found(a))[0] ?? null;
+  const count = (r) => new Set(r.symbols.map((s) => s.char)).size;
+  return tries.sort((a, b) => count(b) - count(a))[0] ?? null;
 }
 function attempt(items, sequence, merge, [low, high]) {
   const readable = items.filter((i) => sequence.includes(i.char.toLowerCase()) && i.score >= 0.8);
@@ -106,7 +132,8 @@ function attempt(items, sequence, merge, [low, high]) {
     // No empate, vale a letra menor: legenda costuma ser menor que o símbolo.
     if (distinct > variety || (distinct === variety && h < height(group[0].box))) { group = same; variety = distinct; }
   }
-  if (variety < sequence.length * 0.5) return null;
+  // Nos números bastam os algarismos: 10, 100 e os outros são um extra.
+  if (variety < [...sequence].filter((c) => c.length === 1).length * 0.5) return null;
   const usual = median(group.map((i) => height(i.box)));
   const rows = group.map((i) => middle(i.box)[1]);
   const labels = items.filter((i) => group.includes(i) || (i.score >= 0.6 && height(i.box) >= usual * low && height(i.box) <= usual * high
