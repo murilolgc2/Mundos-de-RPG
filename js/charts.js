@@ -139,7 +139,7 @@ function read(image, mode, single = false) {
         const light = key === 'sigilos' ? d[i + 1] : (d[i] + d[i + 1] + d[i + 2]) / 3;
         return (known.dark ? light - from : from - light) / span;
       };
-      return { known: true, free: !!known.syllabary, syllabary: known.syllabary, words: known.words, ink, lines: [{ use: true, items }] };
+      return { known: true, free: !!known.syllabary, syllabary: known.syllabary, words: known.words, also: known.also, ink, lines: [{ use: true, items }] };
     }
     throw new Error(mode !== 'numeros' ? 'Essa imagem só tem números: envie no campo dos números.' : 'Essa imagem não tem números.');
   }
@@ -344,6 +344,8 @@ export function editAlphabet(root, entry, entries, done) {
       }
       // Sinais de palavra só valem para a palavra inteira, nunca no meio de outra.
       const to = split ? 'atlas_uni' : atlas;
+      // Outros jeitos de dizer o mesmo sinal, que a imagem já traz.
+      for (const [key, list] of Object.entries(result.also ?? {})) if (key in cut.at) next.palavras = { ...next.palavras, [key]: [...new Set([...(next.palavras?.[key] ?? []), ...list])] };
       if (result.words && next[to]) next[to] = { ...next[to], inteiras: [...new Set([...(next[to].inteiras ?? []), ...Object.keys(cut.at)])] };
     }
     next.numeros_id = el.elements.numeros_id?.value ?? '';

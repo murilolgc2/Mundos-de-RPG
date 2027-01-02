@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.57.0', date: '2027-01-01', title: 'Kanji N5', changes: [
+    'A imagem “N5 Kanji” em português agora é reconhecida: 100 sinais, já com as palavras e os números.',
+  ] },
   { version: '0.56.1', date: '2027-01-01', title: 'Idiomas maiores', changes: [
     'Um idioma agora guarda muito mais sinais, como hiragana, katakana e kanji juntos.',
     'Se uma ficha ficar grande demais, a mensagem diz o motivo.',
