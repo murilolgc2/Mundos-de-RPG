@@ -323,8 +323,9 @@ export function editAlphabet(root, entry, entries, done) {
     <div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div></form>`, async (el) => {
     await Promise.all(Object.values(busy));
     const next = { ...s };
+    // Apagar vem antes de tudo: dois campos podem guardar no mesmo conjunto.
+    for (const [mode, { atlas }] of Object.entries(MODES)) if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
     for (const [mode, { atlas, title }] of Object.entries(MODES)) {
-      if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
       if (!found[mode]) continue;
       const { image, result } = found[mode];
       const replace = new Set(result.lines.flatMap((l) => l.items).filter((i) => i.replace).map((i) => i.char));
