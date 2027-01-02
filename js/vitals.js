@@ -96,6 +96,7 @@ export function bindVitals(form, entry, byId) {
 
 export const saveError = (error) => error.code === '23505'
   ? 'Este clã ou família já tem um chefe vivo ou um fundador. Marque o antigo chefe como morto antes; fundador só pode haver um.'
+  : /entries_sheet_check/.test(error.message ?? '') ? 'A ficha ficou grande demais para salvar. Apague sinais ou textos que não usa.'
   : 'Não foi possível salvar a ficha.';
 
 export async function saveEntry(entry, changes) {

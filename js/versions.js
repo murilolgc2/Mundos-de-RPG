@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.56.1', date: '2027-01-01', title: 'Idiomas maiores', changes: [
+    'Um idioma agora guarda muito mais sinais, como hiragana, katakana e kanji juntos.',
+    'Se uma ficha ficar grande demais, a mensagem diz o motivo.',
+  ] },
   { version: '0.56.0', date: '2027-01-01', title: 'Fala dos idiomas e imagens japonesas', changes: [
     'As imagens de hiragana, katakana e kanji básico agora são reconhecidas sem legendas dentro dos sinais.',
     'Quem fala o idioma vê a frase real na cor do idioma; passando o mouse ou tocando, vê o som e como os outros veem.',
