@@ -141,7 +141,7 @@ function draw(part, raw) {
     span.textContent = plain;
     span.style.color = colorOf(lang.sheet?.cor);
   } else span.append(signs);
-  said.set(span, { sound, lang, phrase: part.phrase, other: read });
+  said.set(span, { sound, lang, phrase: part.phrase, other: read, plain });
   span.tabIndex = 0;
   span.dataset.fala = '';
   span.setAttribute('aria-label', read ? `${lang.name}: ${plain}` : sound ? `Idioma desconhecido. Som: ${sound}` : 'Idioma desconhecido');
@@ -173,11 +173,29 @@ function show(span) {
   bubble.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - box.width / 2, innerWidth - box.width - 8))}px`;
   bubble.style.top = `${at.top - box.height - 8 < 8 ? at.bottom + 8 : at.top - box.height - 8}px`;
 }
+// Quem fala troca entre a frase legível (na cor do idioma) e os sinais (sem cor) com dois toques.
+let last = { span: null, at: 0 };
+function flip(span) {
+  const info = world && said.get(span);
+  if (!info?.other) return;
+  const signs = span.classList.toggle('signs-view');
+  span.classList.toggle('read', !signs);
+  span.style.color = signs ? '' : colorOf(info.lang.sheet?.cor);
+  if (signs) span.replaceChildren(spoken(info.phrase, info.lang).signs);
+  else span.textContent = info.plain;
+  hide();
+}
 function listen() {
   const of = (e) => e.target.closest?.('[data-fala]');
   for (const type of ['pointerover', 'focusin', 'click']) document.addEventListener(type, (e) => { const span = of(e); if (span) show(span); });
   for (const type of ['pointerout', 'focusout']) document.addEventListener(type, (e) => { const span = of(e); if (span && span === bubble?.from && !span.contains(e.relatedTarget) && e.pointerType !== 'touch') hide(); });
   document.addEventListener('pointerdown', (e) => { if (bubble && of(e) !== bubble.from) hide(); });
+  // Contado aqui porque no celular o “clique duplo” do navegador nem sempre acontece.
+  document.addEventListener('click', (e) => {
+    const span = of(e);
+    const now = e.timeStamp;
+    if (span && span === last.span && now - last.at < 450) { flip(span); last = { span: null, at: 0 }; } else last = { span, at: now };
+  });
   addEventListener('scroll', hide, true);
   addEventListener('hashchange', hide);
 }

@@ -1,5 +1,9 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.59.0', date: '2027-01-02', title: 'Alternar entre frase e sinais', changes: [
+    'Quem fala o idioma toca duas vezes na frase para ver os sinais, e mais duas para voltar a ler.',
+    'Os sinais aparecem sem a cor do idioma; a cor volta na frase legível.',
+  ] },
   { version: '0.58.1', date: '2027-01-02', title: 'Hiragana com marcas e combinações', changes: [
     'A imagem de “ga, gi, gu… kya, kyu, kyo” agora é reconhecida: 58 sinais, sem o romaji.',
   ] },

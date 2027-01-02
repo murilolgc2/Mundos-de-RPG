@@ -284,7 +284,7 @@ form.with-side>.actions [data-save]{order:-1}
 /* Idiomas inventados: os sinais herdam a cor do texto. */
 .tongue .word{white-space:nowrap;font-variant:normal}
 .tongue i.g{display:inline-block;height:1.6em;margin-right:.08em;vertical-align:-.45em;background:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-.tongue[data-fala]{cursor:help}
+.tongue[data-fala]{cursor:help;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .tongue.read{border-bottom:1px dotted currentColor}
 #fala{position:fixed;z-index:60;max-width:min(22rem,calc(100vw - 16px));padding:.55rem .75rem;border-radius:8px;background:#12161f;color:#e8ecf4;box-shadow:0 6px 24px rgba(0,0,0,.45);font:400 .95rem/1.4 system-ui,sans-serif;text-align:left;pointer-events:none}
 #fala p{margin:0;color:inherit}
