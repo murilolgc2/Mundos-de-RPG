@@ -284,9 +284,19 @@ form.with-side>.actions [data-save]{order:-1}
 /* Idiomas inventados: os sinais herdam a cor do texto. */
 .tongue .word{white-space:nowrap;font-variant:normal}
 .tongue i.g{display:inline-block;height:1.6em;margin-right:.08em;vertical-align:-.45em;background:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
-.tongue.read{position:relative;cursor:help;border-bottom:1px dotted currentColor}
-.tongue.read:hover::after,.tongue.read:focus::after{content:attr(data-read);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);z-index:20;width:max-content;max-width:min(20rem,80vw);padding:.35rem .6rem;border-radius:6px;background:#10151f;color:#e6e8ef;font:400 1rem/1.4 'Alegreya Sans',sans-serif;font-variant:normal;text-align:center;white-space:normal}
+.tongue[data-fala]{cursor:help}
+.tongue.read{border-bottom:1px dotted currentColor}
+#fala{position:fixed;z-index:60;max-width:min(22rem,calc(100vw - 16px));padding:.55rem .75rem;border-radius:8px;background:#12161f;color:#e8ecf4;box-shadow:0 6px 24px rgba(0,0,0,.45);font:400 .95rem/1.4 system-ui,sans-serif;text-align:left;pointer-events:none}
+#fala p{margin:0;color:inherit}
+#fala .tongue{margin-top:.25rem;font-size:1.25rem;line-height:1.8}
 .specimen{font-size:1.5rem;line-height:1.8}
+dialog .marks{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:0 .75rem}
+dialog .marks label{flex-direction:row;align-items:center;gap:.5rem}
+dialog .marks label span{width:1rem;font-size:1.2rem}
+dialog .marks input{min-width:0;flex:1}
+dialog input[type=color]{width:4rem;height:2.4rem;padding:.2rem}
+dialog .word-row{border-bottom:1px solid var(--line);padding-bottom:.6rem;margin-bottom:.6rem}
+dialog .word-row p{margin:0 0 .25rem}
 dialog input[type=range]{padding:0;border:0;background:none;width:100%}
 .converter label{flex:1;min-width:8rem;margin:0}.converter select,.converter input{width:100%;min-width:0}
 

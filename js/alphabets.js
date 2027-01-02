@@ -31,19 +31,39 @@ export function matchingTall(chosen, old) {
 }
 
 // Quebra uma palavra em números inteiros, uniões de letras (a maior primeiro) e letras soltas.
-export function pieces(word, unions) {
+export function pieces(word, unions, whole = new Map()) {
   const keys = [...unions].sort((a, b) => b.length - a.length);
   const number = /\d{1,3}(?:\.\d{3})+(?!\d)|\d+/y;
   const out = [];
   for (let i = 0; i < word.length;) {
     number.lastIndex = i;
     const union = () => { const k = keys.find((key) => word.slice(i, i + key.length).toLowerCase() === key); return k && word.slice(i, i + k.length); };
-    const found = number.exec(word)?.[0] ?? union() ?? String.fromCodePoint(word.codePointAt(i));
+    // As palavras inteiras (e frases) só valem quando não há letra grudada antes nem depois.
+    const alone = () => {
+      if (/\p{L}/u.test(word[i - 1] ?? '')) return undefined;
+      let best;
+      for (const key of whole.keys()) if (key.length > (best?.length ?? 0) && word.slice(i, i + key.length).toLowerCase() === key && !/\p{L}/u.test(word[i + key.length] ?? '')) best = word.slice(i, i + key.length);
+      return best;
+    };
+    const joined = [union(), alone()].filter(Boolean).sort((a, b) => b.length - a.length)[0];
+    const found = number.exec(word)?.[0] ?? joined ?? String.fromCodePoint(word.codePointAt(i));
     out.push(found);
     i += found.length;
   }
   return out;
 }
+// As palavras e frases inteiras que levam a um sinal do conjunto: { palavra → sinal }.
+export function aliasesOf(words, atlas) {
+  const out = new Map((atlas?.inteiras ?? []).filter((k) => k in atlas.at).map((k) => [k, k]));
+  for (const [key, list] of Object.entries(words ?? {})) {
+    if (atlas && key in atlas.at) for (const word of list) out.set(word.trim().replace(/\s+/g, ' ').toLowerCase(), key);
+  }
+  return out;
+}
+// A cor com que quem fala o idioma vê as frases dele.
+export const colorOf = (value) => (/^#[0-9a-f]{6}$/i.test(value ?? '') ? value : '#7a4fbf');
+export const PUNCTUATION = ['.', ',', '!', '?', ';', ':', '-', '(', ')', '"', "'"];
+
 // Separa o que está *entre asteriscos*: são as palavras de fora do idioma.
 export function foreign(phrase) {
   return String(phrase).split(/\*([^*\s](?:[^*]*[^*\s])?)\*/).map((text, i) => ({ text, out: i % 2 === 1 })).filter((p) => p.text);
@@ -73,6 +93,9 @@ export function numerals(text, has) {
 // Imagens que o site já conhece: reconhecidas sozinhas, com cada sinal no lugar certo.
 // Cada sinal é "letra:x,y,largura,altura" dentro da imagem de tamanho size; mark é o claro e escuro em 64 blocos.
 export const IMAGE_TEMPLATES = {
+  hiragana: { size: [736, 1104], dark: false, mark: 'bcc2c7c2c2cacfbbd1cce5e2dfe4e4d0d2d7dfdde0d9dfcbd2d5dcdbe0d8dacbd3d3dee0e4ddd8ccd1d9e9dde5e7dcccd1d9f0ecece1e1cda5b0a9a7a8a7aba5', syllabary: true, boxes: 'a:92,224,36,38 i:220,224,36,38 u:348,224,30,38 e:474,224,34,38 o:599,224,38,38 ka:89,295,40,38 ki:219,295,31,38 ku:347,295,25,38 ke:470,295,36,38 ko:599,295,30,38 sa:93,361,31,39 shi:224,361,30,39 su:347,361,37,39 se:472,361,39,39 so:600,361,34,39 ta:92,431,35,37 chi:219,431,33,37 tsu:344,431,37,37 te:471,431,35,37 to:602,431,29,37 na:91,499,36,38 ni:222,499,35,38 nu:337,499,40,38 ne:464,499,40,38 no:592,499,37,38 ha:94,569,38,36 hi:221,569,37,36 fu:344,569,40,36 he:466,569,40,36 ho:595,569,37,36 ma:93,640,30,38 mi:214,640,39,38 mu:343,640,37,38 me:469,640,37,38 mo:597,640,34,38 ya:87,705,38,39 yu:347,705,35,39 yo:594,705,33,39 ra:90,772,31,38 ri:219,772,26,38 ru:332,772,33,38 re:459,772,40,38 ro:589,772,33,38 wa:88,845,39,38 wo:597,845,35,38 n:91,911,38,37' },
+  katakana: { size: [736, 1104], dark: false, mark: 'c6d8cac2c0cbc4c4d8e4e9e7e7e4d4d2d5d5dddaddd8ddd1d6d5dcdedcd7ded1d6d6dfdee2ded6d1d6d9eae5dfeadcd2d5dae3e5eaefe2d3a8b3aba9ababaea8', syllabary: true, boxes: 'a:89,213,37,39 i:216,213,36,39 u:348,213,35,39 e:476,213,38,39 o:605,213,37,39 ka:86,285,35,39 ki:216,285,35,39 ku:344,285,36,39 ke:472,285,38,39 ko:605,285,32,39 sa:85,354,39,38 shi:214,354,37,38 su:341,354,37,38 se:468,354,37,38 so:597,354,35,38 ta:88,426,36,40 chi:217,426,38,40 tsu:347,426,37,40 te:477,426,37,40 to:616,426,25,40 na:88,494,37,39 ni:220,494,36,39 nu:351,494,33,39 ne:479,494,39,39 no:611,494,32,39 ha:89,565,39,38 hi:224,565,30,38 fu:340,565,33,38 he:470,565,40,38 ho:604,565,39,38 ma:85,639,38,37 mi:217,639,30,37 mu:343,639,39,37 me:474,639,36,37 mo:604,639,36,37 ya:83,704,39,39 yu:346,704,39,39 yo:602,704,31,39 ra:92,776,34,37 ri:224,776,27,37 ru:348,776,41,37 re:487,776,32,37 ro:614,776,34,37 wa:87,850,34,35 wo:606,850,34,35 n:89,917,36,35' },
+  kanjiBasico: { size: [728, 1048], dark: false, mark: 'afb6a6a8aaabb4adcdded4d8dfd6d9d0c8d0d0d0d5c6d0c1c8dccadad6d2d3c3c6d3d0d8d8ced6c8c5d1c3d3d0c1d5bfc5d7c8d6d5c9d2c8afbfb1b5b6afb9b4', syllabary: true, words: true, boxes: '1:39,104,37,37 2:107,104,36,37 3:176,104,35,37 4:244,104,34,37 5:311,104,36,37 6:379,104,36,37 7:447,104,36,37 8:514,104,37,37 9:583,104,36,37 10:650,104,37,37 100:40,190,36,37 1000:108,190,37,37 10000:177,190,36,37 sol:250,190,28,37 lua:314,190,32,37 fogo:383,190,36,37 água:451,190,37,37 árvore:520,190,37,37 ouro:588,190,37,37 terra:657,190,37,37 livro:39,279,37,38 idioma:107,279,38,38 pessoa:176,279,37,38 mulher:244,279,36,38 homem:312,279,34,38 criança:380,279,37,38 amigo:448,279,36,38 país:518,279,34,38 estudo:585,279,36,38 escola:652,279,37,38 pequeno:36,372,38,38 grande:106,372,35,38 pouco:174,372,36,38 muito:244,372,34,38 hora:312,372,36,38 minuto:380,372,36,38 ano:448,372,37,38 nome:517,372,32,38 frente:586,372,36,38 atrás:653,372,38,38 montanha:40,461,33,38 rio:106,461,35,38 flor:175,461,37,38 peixe:243,461,38,38 acima:312,461,37,38 dentro:383,461,33,38 abaixo:441,461,35,38 esquerda:518,461,37,38 direita:586,461,37,38 fora:655,461,37,38 chuva:37,552,37,37 eletricidade:107,552,36,37 céu:175,552,37,37 loja:243,552,37,37 mão:312,552,37,37 velho:381,552,36,37 novo:449,552,37,37 comprar:519,552,35,37 vida:587,552,36,37 meiodia:656,552,36,37 boca:40,643,32,38 entrar:106,643,37,38 sair:176,643,33,38 longo:242,643,37,38 alto:311,643,35,38 círculo:380,643,34,38 norte:446,643,38,38 sul:515,643,36,38 leste:583,643,36,38 oeste:651,643,36,38 comer:38,727,37,37 beber:106,727,37,37 estação:174,727,37,37 olho:246,727,29,37 ver:311,727,36,37 orelha:379,727,36,37 ouvir:448,727,34,37 pé:515,727,37,37 ir:583,727,37,37 vir:651,727,37,37 empresa:37,815,38,38 descansar:106,815,38,38 veículo:175,815,37,38 estrada:244,815,37,38 ar:313,815,35,38 palavra:381,815,37,38 falar:449,815,38,38 ler:518,815,37,38 escrever:587,815,36,38 ficar:655,815,37,38 mãe:39,903,36,38 pai:107,903,37,38 cada:175,903,37,38 sentimento:243,903,37,38 branco:315,903,30,38 quê:379,903,37,38 semana:447,903,37,38 entre:517,903,34,38 metade:583,903,37,38 agora:651,903,37,38' },
   chines: { size: [320, 428], dark: false, mark: 'ccefc2d6e1cff4dbe0f4d0e4e3dff7e1ecfbe3efece2f9ecd2ebdbdbd7c6eee3d6f3cbe1e7cef8d2dff0e2ebeedefae5e2f3eceef0e7fbf0def6fefefefefefe', boxes: 'a:13,5,30,42 b:75,3,40,44 c:141,8,35,34 d:203,9,38,33 e:266,9,43,33 f:10,80,41,38 g:80,80,32,36 h:137,76,44,42 i:201,83,44,28 j:269,81,39,35 k:11,149,43,41 l:73,158,42,26 m:137,151,44,39 n:208,149,33,41 o:271,156,34,27 p:11,220,37,43 q:79,223,34,37 r:137,223,44,37 s:210,221,27,42 t:267,223,40,36 u:13,295,38,38 v:72,296,47,34 w:141,296,37,35 x:205,296,41,36 y:273,295,30,39 z:14,368,34,35' },
   futhark: { size: [432, 598], dark: false, mark: 'e8d2cbd3c5c4d3e6d6c7c7c1bfcbc8d2e2d5d7d4d4dbdee4dbd1d0cac4c6c6d8e2d8dfdad6d7dae3d5d3d2cfdad1dee8eaead3e7d9cfe9ebebedd6e4dcdcecef', boxes: 'a:38,104,28,69 b:85,104,31,69 d:134,104,47,69 e:197,104,39,69 f:255,104,30,69 g:299,104,45,69 h:349,104,56,69 i:40,228,5,72 j:76,228,48,72 k:145,228,38,72 l:208,228,18,72 m:247,228,45,72 n:313,228,32,72 o:361,228,43,72 p:37,347,34,77 r:95,347,32,77 s:145,347,31,77 t:191,347,40,77 u:252,347,34,77 v:308,347,30,77 w:308,347,30,77 y:76,228,48,72 z:359,347,39,77' },
   kanji: { size: [736, 1308], dark: false, mark: 'dee0dbd4cacdd6dad3dad6d5d4c7c5d0d1d7d1cfd1bdbfcdcbd3cfc8cfb9bdc9cadad4cbd0b8bcd9c3d2d1c8ceb0babdd2d5d8ccd9a39dacd7c4e4e4e4bdd1d8', boxes: '1:92,84,42,33 2:92,155,42,33 3:91,236,42,33 4:98,311,42,33 5:96,387,42,33 6:95,459,42,33 7:95,536,42,33 8:101,599,42,33 9:100,675,42,33 10:100,740,42,32 100:373,1015,42,33 1000:650,660,42,33 10000:646,732,42,33' },

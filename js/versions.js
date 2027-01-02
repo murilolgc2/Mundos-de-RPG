@@ -1,5 +1,13 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.56.0', date: '2027-01-01', title: 'Fala dos idiomas e imagens japonesas', changes: [
+    'As imagens de hiragana, katakana e kanji básico agora são reconhecidas sem legendas dentro dos sinais.',
+    'Quem fala o idioma vê a frase real na cor do idioma; passando o mouse ou tocando, vê o som e como os outros veem.',
+    'Quem não fala vê só os sinais e, passando o mouse ou tocando, só o som.',
+    'Nova janela “Fala e escrita”: cor, sons e troca de pontuação por sinais do idioma.',
+    'Nova janela “Palavras dos sinais”: várias palavras ou frases para o mesmo sinal.',
+    'Letra sem sinal continua como letra comum.',
+  ] },
   { version: '0.55.0', date: '2027-01-01', title: 'Maiúsculas, uniões de letras e palavras de fora', changes: [
     'O idioma aceita um conjunto próprio de letras maiúsculas.',
     'Aceita sinais para 2 ou mais letras juntas: sílabas, palavras ou ligaduras.',

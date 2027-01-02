@@ -3,11 +3,13 @@ import { esc, toast } from './ui.js';
 import { openDialog } from './dialog.js';
 import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
-import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, mergeSigns, matchingTall, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
+import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, mergeSigns, matchingTall, colorOf, PUNCTUATION, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
 import { shape, match, byLabels, byCaptions } from './labels.js';
 import { trace } from './trace.js';
 
+// Imagens conhecidas de sílabas e palavras: cada sinal já traz o seu nome, em qualquer campo.
+const SYLLABIC = /^(\p{L}{1,20}|[1-9]\d{0,4})$/u;
 const HEIGHT = 200;
 const MAX_WIDTH = 1600;
 // fits diz o que cada campo aceita; free é o campo em que não há ordem a seguir.
@@ -34,9 +36,9 @@ export function alphabetHtml(entry, ctx) {
   ].filter(([, text]) => text).map(([title, text, wrap]) => `<p><strong><em>${title}:</em></strong></p><p class="specimen">=${esc(entry.name)}: ${wrap(esc(text))}=</p>`).join('');
   return `<h2>Sinais</h2>
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
-    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${LETTERS.slice(0, 13)} ${LETTERS.slice(13)} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>${extra}`
+    ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${keys(s.atlas).sort().join(' ')} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>${extra}`
     : '<p class="muted">Envie uma imagem de letras, números ou sílabas para começar a escrever.</p>'}
-    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar sinais</button>${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
+    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar sinais</button> <button class="ghost" data-speech>Fala e escrita</button>${s.atlas_uni || s.atlas_fora ? ' <button class="ghost" data-words>Palavras dos sinais</button>' : ''}${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
     ${speakers.length ? `<p><strong><em>Quem conhece:</em></strong> ${speakers.map(ctx.link).join(', ')}</p>` : ''}`;
 }
@@ -120,10 +122,11 @@ function read(image, mode, single = false) {
   // Um sinal só: vale tudo o que estiver desenhado na imagem.
   if (single) return alone(image);
   const key = identify(canvas.width, canvas.height, blocksOf(image));
-  const known = mode === 'unioes' ? null : IMAGE_TEMPLATES[key];
+  const known = mode === 'unioes' && !IMAGE_TEMPLATES[key]?.syllabary ? null : IMAGE_TEMPLATES[key];
   if (known) {
     const scale = canvas.width / known.size[0];
-    const items = [...sequence].filter((c) => known.letters[c]).map((c) => {
+    const names = known.syllabary ? Object.keys(known.letters).filter((c) => /^\d/.test(c) === (mode === 'numeros')) : [...sequence].filter((c) => known.letters[c]);
+    const items = names.map((c) => {
       const [x, y, w, h] = known.letters[c];
       return { char: c, box: [x * scale, y * scale, (x + w) * scale, (y + h) * scale] };
     });
@@ -136,7 +139,7 @@ function read(image, mode, single = false) {
         const light = key === 'sigilos' ? d[i + 1] : (d[i] + d[i + 1] + d[i + 2]) / 3;
         return (known.dark ? light - from : from - light) / span;
       };
-      return { known: true, ink, lines: [{ use: true, items }] };
+      return { known: true, free: !!known.syllabary, syllabary: known.syllabary, words: known.words, ink, lines: [{ use: true, items }] };
     }
     throw new Error(mode !== 'numeros' ? 'Essa imagem só tem números: envie no campo dos números.' : 'Essa imagem não tem números.');
   }
@@ -227,14 +230,15 @@ function drawingsOf(image, result, old, fits) {
 const sign = (id, item, on, size) => `<div class="cut-sign"><label><canvas width="48" height="48" data-sign="${id}"></canvas><input maxlength="${size}" data-char="${id}" aria-label="Que sinal é este" value="${esc(item.char)}" ${on ? '' : 'disabled'}></label><div data-have></div></div>`;
 // A prévia: cada sinal achado com um campo para dizer o que ele é.
 function preview(box, image, result, mode, current) {
-  const { size, fits: accepts, ask } = MODES[mode];
+  const { size, fits: accepts, ask } = result.syllabary && mode !== 'numeros' ? { size: 20, fits: SYLLABIC, ask: 'Use só letras, sem espaço.' } : MODES[mode];
   const sequence = MODES[mode].sequence ?? LETTERS;
   const total = result.lines.filter((l) => l.use).reduce((n, l) => n + l.items.length, 0);
   const how = result.single ? 'Escreva as letras que este sinal representa.'
     : result.labelled ? 'Li as legendas em letra comum e deixei só os símbolos. Confira.'
     : result.known ? 'Reconheci esta imagem.' : result.free ? 'Não achei legendas: escreva sob cada sinal as letras dele. Deixe vazio o que não for sinal.'
     : 'Não achei legendas: coloquei na ordem de leitura. Confira; ao corrigir um sinal, os seguintes acompanham. Deixe vazio o que não for sinal.';
-  box.innerHTML = `<p class="muted">${how} Sinais usados: ${total}.</p>
+  const extra = result.syllabary && ['letras', 'unioes', 'maiusculas'].includes(mode) ? ' Os de uma letra vão para Letras e os demais para Uniões.' : '';
+  box.innerHTML = `<p class="muted">${how}${extra} Sinais usados: ${total}.</p>
     <p data-have-total></p>
     ${result.lines.map((line, n) => `<fieldset class="cut-line${line.use ? '' : ' off'}">${result.known ? '' : `<label class="check"><input type="checkbox" data-line="${n}" ${line.use ? 'checked' : ''}> Usar esta linha</label>`}
       <div class="cut-signs">${line.items.map((item, i) => sign(`${n}.${i}`, item, line.use, size)).join('')}</div></fieldset>`).join('')}
@@ -323,15 +327,29 @@ export function editAlphabet(root, entry, entries, done) {
       if (el.elements[`apagar_${mode}`]?.checked) delete next[atlas];
       if (!found[mode]) continue;
       const { image, result } = found[mode];
-      const cut = drawingsOf(image, result, next[atlas], MODES[mode].fits);
-      if (!cut) { toast(`Diga ao menos um sinal em ${title.toLowerCase()}.`); return false; }
       const replace = new Set(result.lines.flatMap((l) => l.items).filter((i) => i.replace).map((i) => i.char));
-      next[atlas] = mergeSigns(next[atlas], cut, replace);
+      const fits = result.syllabary && mode !== 'numeros' ? SYLLABIC : MODES[mode].fits;
+      // Sílabas: as de uma letra são letras, as outras são uniões. Palavras vão todas para uniões.
+      const split = result.syllabary && ['letras', 'unioes', 'maiusculas'].includes(mode);
+      const old = split ? { at: { ...next.atlas?.at, ...next.atlas_uni?.at } } : next[atlas];
+      const cut = drawingsOf(image, result, Object.keys(old?.at ?? {}).length ? old : undefined, fits);
+      if (!cut) { toast(`Diga ao menos um sinal em ${title.toLowerCase()}.`); return false; }
+      const add = (to, at) => { if (Object.keys(at).length) next[to] = mergeSigns(next[to], { at }, replace); };
+      if (!split) add(atlas, cut.at);
+      else {
+        const single = (k) => !result.words && k.length === 1;
+        add('atlas', Object.fromEntries(Object.entries(cut.at).filter(([k]) => single(k))));
+        add('atlas_uni', Object.fromEntries(Object.entries(cut.at).filter(([k]) => !single(k))));
+      }
+      // Sinais de palavra só valem para a palavra inteira, nunca no meio de outra.
+      const to = split ? 'atlas_uni' : atlas;
+      if (result.words && next[to]) next[to] = { ...next[to], inteiras: [...new Set([...(next[to].inteiras ?? []), ...Object.keys(cut.at)])] };
     }
     next.numeros_id = el.elements.numeros_id?.value ?? '';
     // Imagem conhecida que traz letras e números já entrega os dois.
-    if (found.letras?.result.known && !found.numeros && !next.numeros_id) {
-      try { next.atlas_num = mergeSigns(next.atlas_num, drawingsOf(found.letras.image, read(found.letras.image, 'numeros'), next.atlas_num)); } catch { /* essa imagem não tem números */ }
+    const source = found.letras ?? [found.unioes, found.maiusculas].find((f) => f?.result.syllabary);
+    if (source?.result.known && !found.numeros && !next.numeros_id) {
+      try { next.atlas_num = mergeSigns(next.atlas_num, drawingsOf(source.image, read(source.image, 'numeros'), next.atlas_num)); } catch { /* essa imagem não tem números */ }
     }
     delete next.alfabeto;
     delete next.numeros;
@@ -354,7 +372,12 @@ export function editAlphabet(root, entry, entries, done) {
         if (!result.known && !result.free) number(result, MODES[mode].sequence);
         found[mode] = { image, result };
         // Marcado para apagar, não há atual com que comparar.
-        preview(box, image, result, mode, () => (dialog.querySelector(`[name=apagar_${mode}]`)?.checked ? null : s[MODES[mode].atlas]));
+        preview(box, image, result, mode, () => {
+          const gone = dialog.querySelector(`[name=apagar_${mode}]`)?.checked;
+          if (!result.syllabary || mode === 'numeros' || mode === 'fora') return gone ? null : s[MODES[mode].atlas];
+          const at = { ...(gone && mode === 'letras' ? {} : s.atlas?.at), ...(gone && mode === 'unioes' ? {} : s.atlas_uni?.at) };
+          return Object.keys(at).length ? { at } : null;
+        });
       }).catch((err) => { input.value = ''; toast(err.message); });
     };
   });
@@ -385,5 +408,42 @@ export function editSizes(root, entry, entries, done) {
       sample.style.setProperty(`--tam-${input.dataset.part}`, input.value / 100);
       dialog.querySelector(`[data-out=${input.dataset.part}]`).textContent = `${input.value}%`;
     };
+  });
+}
+
+const actions = '<div class="row end actions"><button type="button" class="ghost" data-cancel>Cancelar</button><button data-save>Salvar</button></div>';
+async function keep(entry, sheet, done) {
+  if (!await saveEntry(entry, { sheet })) return false;
+  done();
+  return true;
+}
+
+// Como o idioma aparece e soa: a cor, os sons e o que se escreve no lugar da pontuação.
+export function editSpeech(root, entry, done) {
+  const s = entry.sheet ?? {};
+  openDialog(root, `<form><h2>Fala e escrita de <span class="no-tongue">${esc(entry.name)}</span></h2>
+    <label>Cor das frases para quem fala o idioma<input type="color" name="cor" value="${colorOf(s.cor)}"></label>
+    <label>Sons do idioma<textarea name="sons" rows="5" placeholder="Ka, Ke, Doo&#10;bom dia = Ohayo">${esc(s.sons ?? '')}</textarea></label>
+    <p class="muted no-tongue">Separe as sílabas por vírgula: o site monta o som de cada palavra com elas, sempre igual. Para uma palavra ou frase ter um som próprio, escreva uma linha “frase = som”. Quem não conhece o idioma só vê o som.</p>
+    <fieldset><legend>Trocar a pontuação</legend>
+      <p class="muted no-tongue">Escreva as letras ou sílabas deste idioma que entram no lugar de cada marca; aparecem os sinais delas. Vazio deixa como está.</p>
+      <div class="marks">${PUNCTUATION.map((m, i) => `<label><span class="no-tongue">${esc(m)}</span><input name="p${i}" maxlength="20" autocomplete="off" aria-label="No lugar de ${esc(m)}" value="${esc(s.pontuacao?.[m] ?? '')}"></label>`).join('')}</div></fieldset>
+    ${actions}</form>`, (el) => {
+    const pontuacao = Object.fromEntries(PUNCTUATION.map((m, i) => [m, el.elements[`p${i}`].value.trim()]).filter(([, v]) => v));
+    return keep(entry, { ...s, cor: el.elements.cor.value, sons: el.elements.sons.value.trim(), pontuacao }, done);
+  });
+}
+
+// As palavras e frases que levam a cada sinal de união ou de palavra de fora.
+export function editWords(root, entry, done) {
+  const s = entry.sheet ?? {};
+  const signs = [...Object.keys(s.atlas_uni?.at ?? {}).map((k) => [k, k]), ...Object.keys(s.atlas_fora?.at ?? {}).filter((k) => !(k in (s.atlas_uni?.at ?? {}))).map((k) => [k, `*${k}*`])];
+  openDialog(root, `<form><h2>Palavras dos sinais de <span class="no-tongue">${esc(entry.name)}</span></h2>
+    <p class="muted no-tongue">Escreva as palavras ou frases que viram cada sinal, uma por linha, quantas quiser. Valem quando aparecem inteiras.</p>
+    ${signs.map(([key, shown], i) => `<div class="word-row"><p><span class="specimen">=${esc(entry.name)}: ${esc(shown)}=</span> <span class="no-tongue muted">${esc(key)}</span></p>
+      <textarea name="w${i}" rows="2" aria-label="Palavras do sinal ${esc(key)}">${esc((s.palavras?.[key] ?? []).join('\n'))}</textarea></div>`).join('')}
+    ${actions}</form>`, (el) => {
+    const palavras = Object.fromEntries(signs.map(([key], i) => [key, el.elements[`w${i}`].value.split('\n').map((w) => w.trim()).filter(Boolean)]).filter(([, list]) => list.length));
+    return keep(entry, { ...s, palavras }, done);
   });
 }

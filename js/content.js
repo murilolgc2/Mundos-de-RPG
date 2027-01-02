@@ -466,7 +466,7 @@ export async function content(ctx) {
         const term = fold(box.value);
         searches[section] = box.value;
         // Achar o superior pelo nome mostra o que está dentro dele.
-        const said = (el) => fold([el.textContent, ...[...el.querySelectorAll('[data-read]')].map((t) => t.dataset.read)].join(' '));
+        const said = (el) => fold(el.textContent);
         const under = (el) => [...root.querySelectorAll('.place')].some((g) => g.contains(el) && fold(g.querySelector('h2').textContent).includes(term));
         root.querySelectorAll('.cards .card, ul.abilities > li').forEach((el) => { el.hidden = term ? !said(el).includes(term) && !under(el) : 'nested' in el.dataset; });
         root.querySelectorAll('[data-group]').forEach((group) => { group.hidden = !group.querySelector('.card:not([hidden])'); });
