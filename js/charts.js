@@ -5,6 +5,7 @@ import { saveEntry } from './vitals.js';
 import { PEOPLE } from './rules.js';
 import { IMAGE_TEMPLATES, identify, knownTongues, sizeOf, mergeSigns, matchingTall, colorOf, PUNCTUATION, LETTERS, DIGITS, NUMBERS } from './alphabets.js';
 import { detect, fill, retype, inkOf, blobs, arrange } from './detect.js';
+import { ORDERS } from './order.js';
 import { shape, match, byLabels, byCaptions } from './labels.js';
 import { trace } from './trace.js';
 
@@ -31,14 +32,17 @@ export function alphabetHtml(entry, ctx) {
   const keys = (a) => Object.keys(a?.at ?? {});
   const extra = [
     ['Maiúsculas', keys(s.atlas_mai).sort().join(' ').toUpperCase(), (t) => t],
-    ['Uniões', keys(s.atlas_uni).join(' '), (t) => t],
-    ['Palavras de fora (escreva entre asteriscos)', keys(s.atlas_fora).join(' '), (t) => `*${t}*`],
-  ].filter(([, text]) => text).map(([title, text, wrap]) => `<p><strong><em>${title}:</em></strong></p><p class="specimen">=${esc(entry.name)}: ${wrap(esc(text))}=</p>`).join('');
+    ['Uniões', keys(s.atlas_uni).join(' '), (t) => t, true],
+    ['Palavras de fora (escreva entre asteriscos)', keys(s.atlas_fora).join(' '), (t) => `*${t}*`, true],
+  ].filter(([, text]) => text).map(([title, text, wrap, many]) => `<p><strong><em>${title}:</em></strong></p>${many && ctx.editable
+    // Cada sinal de várias letras abre o som e as palavras dele.
+    ? `<p class="signs">${text.split(' ').map((k) => (k.length > 1 ? `<button type="button" class="sign-btn" data-words="${esc(k)}" aria-label="Som e palavras de ${esc(k)}"><span class="specimen">=${esc(entry.name)}: ${wrap(esc(k))}=</span></button>` : `<span class="specimen">=${esc(entry.name)}: ${wrap(esc(k))}=</span>`)).join(' ')}</p>`
+    : `<p class="specimen">=${esc(entry.name)}: ${wrap(esc(text))}=</p>`}`).join('');
   return `<h2>Sinais</h2>
     ${numbers ? `<p><strong><em>Números:</em></strong> ${ctx.link(numbers)}</p>` : ''}
     ${ready ? `<p>Escreva <code class="no-tongue">=${esc(entry.name)}: sua frase=</code> em qualquer texto, título ou nome.</p><p class="specimen">=${esc(entry.name)}: ${s.atlas ? `${keys(s.atlas).sort().join(' ')} ` : ''}${s.atlas_num || numbers ? [...DIGITS, ...(Object.keys((numbers?.sheet?.atlas_num ?? s.atlas_num)?.at ?? {}).some((k) => k.length > 1) ? ['10', '100', '1000', '10000', '12345'] : [])].join(' ') : ''}=</p>${extra}`
     : '<p class="muted">Envie uma imagem de letras, números ou sílabas para começar a escrever.</p>'}
-    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar sinais</button> <button class="ghost" data-speech>Fala e escrita</button>${s.atlas_uni || s.atlas_fora ? ' <button class="ghost" data-words>Palavras dos sinais</button>' : ''}${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
+    ${ctx.editable ? `<p><button class="ghost" data-alphabet>Enviar sinais</button> <button class="ghost" data-speech>Fala e escrita</button>${s.atlas_uni || s.atlas_fora ? ' <button class="ghost" data-words="">Sons e palavras</button>' : ''}${ready || numbers ? ' <button class="ghost" data-sizes>Ajustar tamanho</button>' : ''}</p>` : ''}
     ${races.length ? `<p><strong><em>Raças que falam:</em></strong> ${races.map(ctx.link).join(', ')}</p>` : ''}
     ${speakers.length ? `<p><strong><em>Quem conhece:</em></strong> ${speakers.map(ctx.link).join(', ')}</p>` : ''}`;
 }
@@ -421,32 +425,42 @@ async function keep(entry, sheet, done) {
   return true;
 }
 
-// Como o idioma aparece e soa: a cor, os sons e o que se escreve no lugar da pontuação.
+// Como o idioma aparece: a cor, a ordem das palavras e o que se escreve no lugar da pontuação.
 export function editSpeech(root, entry, done) {
   const s = entry.sheet ?? {};
   openDialog(root, `<form><h2>Fala e escrita de <span class="no-tongue">${esc(entry.name)}</span></h2>
     <label>Cor das frases para quem fala o idioma<input type="color" name="cor" value="${colorOf(s.cor)}"></label>
-    <label>Sons do idioma<textarea name="sons" rows="5" placeholder="Ka, Ke, Doo&#10;bom dia = Ohayo">${esc(s.sons ?? '')}</textarea></label>
-    <p class="muted no-tongue">Separe as sílabas por vírgula: o site monta o som de cada palavra com elas, sempre igual. Para uma palavra ou frase ter um som próprio, escreva uma linha “frase = som”. Quem não conhece o idioma só vê o som.</p>
+    <label>Ordem das palavras<select name="ordem">${Object.entries(ORDERS).map(([k, v]) => `<option value="${k}" ${k === (s.ordem ?? '') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <p class="muted no-tongue">Escreva as frases na ordem do português: quem não fala o idioma vê os sinais na ordem escolhida. O site procura o verbo sozinho; se errar, marque-o assim: o dragão [guarda] o ouro.</p>
     <fieldset><legend>Trocar a pontuação</legend>
       <p class="muted no-tongue">Escreva as letras ou sílabas deste idioma que entram no lugar de cada marca; aparecem os sinais delas. Vazio deixa como está.</p>
       <div class="marks">${PUNCTUATION.map((m, i) => `<label><span class="no-tongue">${esc(m)}</span><input name="p${i}" maxlength="20" autocomplete="off" aria-label="No lugar de ${esc(m)}" value="${esc(s.pontuacao?.[m] ?? '')}"></label>`).join('')}</div></fieldset>
     ${actions}</form>`, (el) => {
     const pontuacao = Object.fromEntries(PUNCTUATION.map((m, i) => [m, el.elements[`p${i}`].value.trim()]).filter(([, v]) => v));
-    return keep(entry, { ...s, cor: el.elements.cor.value, sons: el.elements.sons.value.trim(), pontuacao }, done);
+    return keep(entry, { ...s, cor: el.elements.cor.value, ordem: el.elements.ordem.value, pontuacao }, done);
   });
 }
 
-// As palavras e frases que levam a cada sinal de união ou de palavra de fora.
-export function editWords(root, entry, done) {
+// O som e as palavras de cada sinal de várias letras. Com only, só a janela daquele sinal.
+export function editWords(root, entry, done, only) {
   const s = entry.sheet ?? {};
-  const signs = [...Object.keys(s.atlas_uni?.at ?? {}).map((k) => [k, k]), ...Object.keys(s.atlas_fora?.at ?? {}).filter((k) => !(k in (s.atlas_uni?.at ?? {}))).map((k) => [k, `*${k}*`])];
-  openDialog(root, `<form><h2>Palavras dos sinais de <span class="no-tongue">${esc(entry.name)}</span></h2>
-    <p class="muted no-tongue">Escreva as palavras ou frases que viram cada sinal, uma por linha, quantas quiser. Valem quando aparecem inteiras.</p>
+  const uni = Object.keys(s.atlas_uni?.at ?? {});
+  const signs = [...uni.map((k) => [k, k]), ...Object.keys(s.atlas_fora?.at ?? {}).filter((k) => !uni.includes(k)).map((k) => [k, `*${k}*`])]
+    .filter(([k]) => (only ? k === only : k.length > 1));
+  openDialog(root, `<form><h2>Sons e palavras de <span class="no-tongue">${esc(entry.name)}</span></h2>
+    <p class="muted no-tongue">O som é o que quem não fala o idioma lê ao passar o mouse na frase. As palavras ou frases, uma por linha, viram este sinal quando aparecem inteiras.</p>
     ${signs.map(([key, shown], i) => `<div class="word-row"><p><span class="specimen">=${esc(entry.name)}: ${esc(shown)}=</span> <span class="no-tongue muted">${esc(key)}</span></p>
-      <textarea name="w${i}" rows="2" aria-label="Palavras do sinal ${esc(key)}">${esc((s.palavras?.[key] ?? []).join('\n'))}</textarea></div>`).join('')}
+      <label>Som<input name="s${i}" maxlength="40" autocomplete="off" aria-label="Som do sinal ${esc(key)}" value="${esc(s.som?.[key] ?? '')}"></label>
+      <label>Palavras<textarea name="w${i}" rows="2" aria-label="Palavras do sinal ${esc(key)}">${esc((s.palavras?.[key] ?? []).join('\n'))}</textarea></label></div>`).join('')}
     ${actions}</form>`, (el) => {
-    const palavras = Object.fromEntries(signs.map(([key], i) => [key, el.elements[`w${i}`].value.split('\n').map((w) => w.trim()).filter(Boolean)]).filter(([, list]) => list.length));
-    return keep(entry, { ...s, palavras }, done);
+    const som = { ...s.som };
+    const palavras = { ...s.palavras };
+    signs.forEach(([key], i) => {
+      const sound = el.elements[`s${i}`].value.trim();
+      const list = el.elements[`w${i}`].value.split('\n').map((w) => w.trim()).filter(Boolean);
+      if (sound) som[key] = sound; else delete som[key];
+      if (list.length) palavras[key] = list; else delete palavras[key];
+    });
+    return keep(entry, { ...s, som, palavras }, done);
   });
 }

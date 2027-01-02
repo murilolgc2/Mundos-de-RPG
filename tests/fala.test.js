@@ -1,18 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { soundOf, parseSounds } from '../js/speech.js';
+import { reorder } from '../js/order.js';
 import { pieces, aliasesOf, colorOf, IMAGE_TEMPLATES, identify } from '../js/alphabets.js';
 
-test('sons: sílabas soltas e frases com som próprio', () => {
-  const sons = 'Ka, Ke, Doo\nbom dia = Ohayo';
-  assert.deepEqual(parseSounds(sons).pool, ['Ka', 'Ke', 'Doo']);
-  assert.equal(soundOf('Bom  dia', sons), 'Ohayo');
-  const a = soundOf('espada sagrada', sons);
-  assert.equal(a, soundOf('espada sagrada', sons));
-  assert.match(a, /^(Ka|Ke|Doo)(-(ka|ke|doo))* (ka|ke|doo)(-(ka|ke|doo))*$/i);
-  assert.equal(soundOf('oi!', 'Ka'), 'Ka!');
-  assert.equal(soundOf('oi', ''), '');
-  assert.equal(soundOf('oi', 'sol = ra'), '');
+test('a ordem das palavras muda com o idioma', () => {
+  const f = 'o dragão guarda o ouro';
+  assert.equal(reorder(f, ''), f);
+  assert.equal(reorder(f, 'sov'), 'o dragão o ouro guarda');
+  assert.equal(reorder(f, 'vso'), 'guarda o dragão o ouro');
+  assert.equal(reorder(f, 'vos'), 'guarda o ouro o dragão');
+  assert.equal(reorder(f, 'ovs'), 'o ouro guarda o dragão');
+  assert.equal(reorder(f, 'osv'), 'o ouro o dragão guarda');
+  assert.equal(reorder('mas eu não vou lutar hoje, corra!', 'sov'), 'mas eu hoje não vou lutar, corra!');
+  assert.equal(reorder('o rei [pinta] a torre', 'vso'), 'pinta o rei a torre');
+  assert.equal(reorder('o rei [pinta] a torre', ''), 'o rei pinta a torre');
+  assert.equal(reorder('bom dia', 'vso'), 'bom dia');
+  assert.equal(reorder('eu vi o fim do mundo', 'sov', ['fim do mundo']), 'eu o fim do mundo vi');
 });
 test('várias palavras e frases apontam para o mesmo sinal, só quando inteiras', () => {
   const alias = aliasesOf({ sol: ['dia', 'Luz do dia'] }, { at: { sol: 1 } });

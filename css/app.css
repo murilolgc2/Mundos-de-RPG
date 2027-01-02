@@ -297,6 +297,9 @@ dialog .marks input{min-width:0;flex:1}
 dialog input[type=color]{width:4rem;height:2.4rem;padding:.2rem}
 dialog .word-row{border-bottom:1px solid var(--line);padding-bottom:.6rem;margin-bottom:.6rem}
 dialog .word-row p{margin:0 0 .25rem}
+.signs{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+.signs .specimen{line-height:1.4}
+button.sign-btn{background:none;border:1px solid currentColor;border-radius:6px;color:inherit;padding:.15rem .45rem;cursor:pointer;font:inherit}
 dialog input[type=range]{padding:0;border:0;background:none;width:100%}
 .converter label{flex:1;min-width:8rem;margin:0}.converter select,.converter input{width:100%;min-width:0}
 

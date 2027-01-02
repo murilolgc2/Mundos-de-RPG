@@ -1,5 +1,10 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.58.0', date: '2027-01-02', title: 'Sons por sinal e ordem das palavras', changes: [
+    'Cada sinal de várias letras tem o seu som: toque nele na página do idioma.',
+    'Quem não fala o idioma lê só esses sons; sem eles, aparece “Idioma desconhecido”.',
+    'Cada idioma pode ter uma ordem de palavras própria, em 5 modelos de línguas reais.',
+  ] },
   { version: '0.57.0', date: '2027-01-01', title: 'Kanji N5', changes: [
     'A imagem “N5 Kanji” em português agora é reconhecida: 100 sinais, já com as palavras e os números.',
   ] },

@@ -124,7 +124,7 @@ export function bindWorld(root, entry, ctx, done) {
   on('[data-alphabet]', () => editAlphabet(root, entry, ctx.entries, done));
   on('[data-sizes]', () => editSizes(root, entry, ctx.entries, done));
   on('[data-speech]', () => editSpeech(root, entry, done));
-  on('[data-words]', () => editWords(root, entry, done));
+  root.querySelectorAll('[data-words]').forEach((b) => { b.onclick = () => editWords(root, entry, done, b.dataset.words); });
   on('[data-tongue]', () => editTongue(root, entry, ctx.entries.filter((e) => e.kind === 'idiomas' && !(e.sheet?.atlas_num && !e.sheet?.atlas && !e.sheet?.atlas_mai && !e.sheet?.atlas_uni && !e.sheet?.atlas_fora)), done));
   on('[data-speaks]', () => editSpeaks(root, entry, ctx, done));
   const box = root.querySelector('[data-converter]');

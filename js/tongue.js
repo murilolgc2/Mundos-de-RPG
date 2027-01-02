@@ -1,7 +1,7 @@
 // Desenha na tela o que foi marcado com =Idioma: frase= e prepara as letras dos modelos de imagem.
 import { parse, fold, glyphKey, accentOf, readable, numerals, sizeOf, fit, pieces, foreign, aliasesOf, colorOf, COMUM, RUNES } from './alphabets.js';
 import { PEOPLE } from './rules.js';
-import { soundOf } from './speech.js';
+import { reorder, unmark } from './order.js';
 
 let world = null; // { byName, knows, all }
 const said = new WeakMap(); // o que o balão mostra de cada trecho
@@ -32,7 +32,8 @@ export function vector([w, h, d], scale = 1) {
 }
 
 // Os sinais de um idioma no lugar das letras da frase. O que não tem sinal fica como está.
-function glyphs(phrase, lang) {
+// heard junta, palavra por palavra, o som dos sinais de mais de uma letra que apareceram.
+function glyphs(phrase, lang, heard) {
   const out = document.createDocumentFragment();
   const sheet = lang?.sheet ?? {};
   // Os números podem ser os próprios ou os de um sistema numérico à parte.
@@ -66,6 +67,12 @@ function glyphs(phrase, lang) {
     if (!built && /^\d.+/.test(token) && numbers?.at) { open().append(token); continue; }
     // Uma união de letras (ou a palavra de um sinal) é um sinal só.
     const joined = whole.get(token.toLowerCase().replace(/\s+/g, ' ')) ?? (unions.includes(token.toLowerCase()) ? token : null);
+    const sound = punct && joined?.length > 1 ? sheet.som?.[joined.toLowerCase()] : null;
+    if (sound) {
+      const word = open();
+      if (!heard?.has(word)) heard?.set(word, []);
+      heard?.get(word).push(sound);
+    }
     for (const char of built ?? (joined ? [joined] : token)) {
       const word = open();
       const digit = /^\d+$/.test(char);
@@ -106,7 +113,17 @@ function glyphs(phrase, lang) {
   return out;
 }
 
-// raw: nas amostras da aba do idioma os sinais aparecem para todos.
+// A frase como os outros a veem: os sinais na ordem do idioma e o som dos sinais de várias letras.
+function spoken(phrase, lang) {
+  const sheet = lang?.sheet ?? {};
+  const keep = Object.values(sheet.palavras ?? {}).flat();
+  const heard = new Map();
+  const signs = glyphs(reorder(phrase, sheet.ordem, keep), lang, heard);
+  const sound = [...heard.values()].map((list) => list.join('-')).join(' ');
+  return { signs, sound: sound && sound[0].toUpperCase() + sound.slice(1) };
+}
+
+// raw: nas amostras da aba do idioma os sinais aparecem para todos, na ordem escrita.
 function draw(part, raw) {
   if (fold(part.lang) === fold(COMUM)) return document.createTextNode(part.phrase);
   const lang = world.byName.get(fold(part.lang));
@@ -114,21 +131,20 @@ function draw(part, raw) {
   // A classe no-tongue impede que este texto seja lido de novo, sem parar.
   if (!lang && world.all) return Object.assign(document.createElement('span'), { className: 'no-tongue', textContent: part.raw });
   const read = !raw && !!lang && (world.all || world.knows.has(lang.id));
-  const plain = foreign(part.phrase).map((p) => p.text).join('');
+  const plain = unmark(foreign(part.phrase).map((p) => p.text).join(''));
   const span = document.createElement('span');
   span.className = `tongue${read ? ' read no-tongue' : ''}`;
+  if (raw) { span.append(glyphs(part.phrase, lang)); return span; }
+  const { signs, sound } = spoken(part.phrase, lang);
   if (read) {
     // Quem fala lê a frase, na cor do idioma.
     span.textContent = plain;
     span.style.color = colorOf(lang.sheet?.cor);
-  } else span.append(glyphs(part.phrase, lang));
-  if (!raw) {
-    const sound = soundOf(plain, lang?.sheet?.sons);
-    said.set(span, { sound, lang: read ? lang : null, phrase: part.phrase, other: read });
-    span.tabIndex = 0;
-    span.dataset.fala = '';
-    span.setAttribute('aria-label', read ? `${lang.name}: ${plain}` : sound ? `Idioma desconhecido. Som: ${sound}` : 'Texto num idioma desconhecido');
-  }
+  } else span.append(signs);
+  said.set(span, { sound, lang, phrase: part.phrase, other: read });
+  span.tabIndex = 0;
+  span.dataset.fala = '';
+  span.setAttribute('aria-label', read ? `${lang.name}: ${plain}` : sound ? `Idioma desconhecido. Som: ${sound}` : 'Idioma desconhecido');
   return span;
 }
 
@@ -142,11 +158,13 @@ function show(span) {
   bubble = Object.assign(document.createElement('div'), { id: 'fala', className: 'no-tongue', from: span });
   bubble.setAttribute('role', 'tooltip');
   const line = (text) => bubble.appendChild(Object.assign(document.createElement('p'), { textContent: text }));
-  line(info.sound ? `Som: ${info.sound}` : info.other ? 'Este idioma não tem sons cadastrados.' : 'Idioma desconhecido');
-  if (info.other) {
+  // Quem não fala lê só o som; sem sinais de várias letras com som, nem isso.
+  if (!info.other) line(info.sound || 'Idioma desconhecido');
+  else {
+    line(info.sound ? `Som: ${info.sound}` : 'Esta frase não tem sinais com som.');
     line('Os outros veem:');
     const seen = bubble.appendChild(Object.assign(document.createElement('div'), { className: 'tongue' }));
-    seen.append(glyphs(info.phrase, info.lang));
+    seen.append(spoken(info.phrase, info.lang).signs);
   }
   // Numa janela aberta, o balão precisa estar dentro dela para aparecer.
   (span.closest('dialog') ?? document.body).append(bubble);
