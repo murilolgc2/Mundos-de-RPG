@@ -1,5 +1,8 @@
 // A mais nova fica no topo.
 export const VERSIONS = [
+  { version: '0.58.1', date: '2027-01-02', title: 'Hiragana com marcas e combinações', changes: [
+    'A imagem de “ga, gi, gu… kya, kyu, kyo” agora é reconhecida: 58 sinais, sem o romaji.',
+  ] },
   { version: '0.58.0', date: '2027-01-02', title: 'Sons por sinal e ordem das palavras', changes: [
     'Cada sinal de várias letras tem o seu som: toque nele na página do idioma.',
     'Quem não fala o idioma lê só esses sons; sem eles, aparece “Idioma desconhecido”.',

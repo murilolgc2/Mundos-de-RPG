@@ -33,7 +33,7 @@ test('a cor do idioma só aceita cor', () => {
   assert.equal(colorOf('red;x'), '#7a4fbf');
 });
 test('hiragana, katakana e kanji básico são imagens conhecidas, cada uma com os seus sinais', () => {
-  for (const [key, n] of [['hiragana', 46], ['katakana', 46], ['kanjiBasico', 100], ['kanjiN5', 100]]) {
+  for (const [key, n] of [['hiragana', 46], ['katakana', 46], ['kanjiBasico', 100], ['kanjiN5', 100], ['hiraganaJuntos', 58]]) {
     const t = IMAGE_TEMPLATES[key];
     assert.equal(Object.keys(t.letters).length, n, key);
     const blocks = t.mark.match(/../g).map((h) => parseInt(h, 16));
